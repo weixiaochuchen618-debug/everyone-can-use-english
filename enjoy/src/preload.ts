@@ -8,6 +8,36 @@ import {
   type RecognitionOptions,
 } from "echogarden/dist/api/API";
 
+const invokeEngclaw = async (channel: string, ...args: any[]) => {
+  const result = await ipcRenderer.invoke(channel, ...args);
+  if (result && typeof result === "object" && "ok" in result) {
+    if (result.ok) return result.data;
+    const err: any = new Error(
+      result.error?.message || "Engclaw local engine request failed"
+    );
+    err.code = result.error?.code || "ENGCLAW_ERROR";
+    throw err;
+  }
+  return result;
+};
+
+
+const invokeVocabulary = async <T = any>(
+  channel: string,
+  ...args: any[]
+): Promise<T> => {
+  const result = await ipcRenderer.invoke(channel, ...args);
+  if (result && typeof result === "object" && "ok" in result) {
+    if (result.ok) return result.data as T;
+    const code = result.error?.code || "UNKNOWN";
+    // contextBridge only preserves Error.message across worlds; encode code.
+    const err: any = new Error(`${code}::${result.error?.message || "Vocabulary request failed"}`);
+    err.code = code;
+    throw err;
+  }
+  return result as T;
+};
+
 contextBridge.exposeInMainWorld("__ENJOY_APP__", {
   app: {
     getPlatformInfo: () => {
@@ -495,6 +525,25 @@ contextBridge.exposeInMainWorld("__ENJOY_APP__", {
       return ipcRenderer.invoke("pronunciation-assessments-destroy", id);
     },
   },
+  engclaw: {
+    getStatus: () => invokeEngclaw("engclaw-get-status"),
+    setEnabled: (enabled: boolean) =>
+      invokeEngclaw("engclaw-set-enabled", enabled),
+    analyze: (recordingId: string, requestId: string) =>
+      invokeEngclaw("engclaw-analyze", recordingId, requestId),
+    cancel: (requestId: string) =>
+      invokeEngclaw("engclaw-cancel", requestId),
+    getAssessment: (recordingId: string) =>
+      invokeEngclaw("engclaw-assessments-find-one", recordingId),
+    destroyAssessment: (recordingId: string) =>
+      invokeEngclaw("engclaw-assessments-destroy", recordingId),
+    onState: (callback: (status: any) => void) => {
+      ipcRenderer.on("engclaw-state", (_event, status) => callback(status));
+    },
+    removeStateListeners: () => {
+      ipcRenderer.removeAllListeners("engclaw-state");
+    },
+  },
   messages: {
     findAll: (params: { where?: any; offset?: number; limit?: number }) => {
       return ipcRenderer.invoke("messages-find-all", params);
@@ -628,7 +677,7 @@ contextBridge.exposeInMainWorld("__ENJOY_APP__", {
     cancelAll: () => ipcRenderer.invoke("download-cancel-all"),
     dashboard: () => ipcRenderer.invoke("download-dashboard"),
     removeAllListeners: () =>
-      ipcRenderer.removeAllListeners("download-on-state"),
+      ipcRenderer.removeAllListeners("download-on-error"),
   },
   cacheObjects: {
     get: (key: string) => {
@@ -804,5 +853,35 @@ contextBridge.exposeInMainWorld("__ENJOY_APP__", {
     cleanUp: () => {
       return ipcRenderer.invoke("documents-clean-up");
     },
+  },
+  vocabularyCards: {
+    list: (params?: any) => invokeVocabulary("vocabulary-cards-list", params),
+    findDue: (params?: any) =>
+      invokeVocabulary("vocabulary-cards-find-due", params),
+    findByWord: (params: any) =>
+      invokeVocabulary("vocabulary-cards-find-by-word", params),
+    get: (id: string) => invokeVocabulary("vocabulary-cards-get", id),
+    create: (input: any) => invokeVocabulary("vocabulary-cards-create", input),
+    update: (id: string, patch: any) =>
+      invokeVocabulary("vocabulary-cards-update", id, patch),
+    addContext: (id: string, context: any) =>
+      invokeVocabulary("vocabulary-cards-add-context", id, context),
+    removeContext: (id: string, contextId: string) =>
+      invokeVocabulary("vocabulary-cards-remove-context", id, contextId),
+    remove: (id: string) => invokeVocabulary("vocabulary-cards-remove", id),
+    rate: (id: string, grade: any, attemptId?: string) =>
+      invokeVocabulary("vocabulary-cards-rate", id, grade, attemptId),
+    submitSpelling: (id: string, answer: string, attemptId?: string) =>
+      invokeVocabulary(
+        "vocabulary-cards-submit-spelling",
+        id,
+        answer,
+        attemptId
+      ),
+    undoLastReview: (id: string) =>
+      invokeVocabulary("vocabulary-cards-undo-last-review", id),
+    stats: () => invokeVocabulary("vocabulary-cards-stats"),
+    lookupLocal: (word: string) =>
+      invokeVocabulary("vocabulary-cards-lookup-local", word),
   },
 });

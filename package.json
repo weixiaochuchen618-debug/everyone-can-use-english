@@ -1,9 +1,7 @@
 {
   "private": true,
   "workspaces": [
-    "enjoy",
-    "1000-hours",
-    "1000h-portal"
+    "enjoy"
   ],
   "scripts": {
     "start:enjoy": "echo 'Please use `yarn enjoy:start` instead'",
@@ -28,5 +26,9 @@
   "packageManager": "yarn@4.6.0",
   "engines": {
     "node": ">=20.0.0"
+  },
+  "resolutions": {
+    "foliate-js": "1.0.1",
+    "@electron/node-gyp": "10.2.0-electron.2"
   }
 }

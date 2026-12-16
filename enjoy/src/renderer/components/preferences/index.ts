@@ -11,6 +11,7 @@ export * from "./native-language-settings";
 export * from "./learning-language-settings";
 
 export * from "./default-engine-settings";
+export * from "./pronunciation-engine-settings";
 export * from "./openai-settings";
 export * from "./library-settings";
 export * from "./disk-usage";

@@ -476,25 +476,27 @@ export const MediaShadowProvider = ({
   };
 
   const toggleRegion = (params: number[]) => {
-    if (!activeRegion) return;
     if (editingRegion) {
       toast.warning(t("currentRegionIsBeingEdited"));
       return;
     }
     if (params.length === 0) {
-      if (activeRegion.id.startsWith("word-region")) {
+      if (activeRegion?.id?.startsWith("word-region")) {
         activeRegion.remove();
         setActiveRegion(
-          regions.getRegions().find((r) => r.id.startsWith("segment-region"))
+          regions
+            ?.getRegions()
+            .find((r) => r.id.startsWith("segment-region"))
         );
       }
       return;
     }
+    if (!regions) return;
 
     const startIndex = Math.min(...params);
     const endIndex = Math.max(...params);
 
-    const startWord = caption.timeline[startIndex];
+    const startWord = caption?.timeline?.[startIndex];
     if (!startWord) return;
 
     const endWord = caption.timeline[endIndex] || startWord;
@@ -503,7 +505,7 @@ export const MediaShadowProvider = ({
     const end = endWord.endTime;
 
     // If the active region is a word region, then merge the selected words into a single region.
-    if (activeRegion.id.startsWith("word-region")) {
+    if (activeRegion?.id?.startsWith("word-region")) {
       activeRegion.remove();
 
       const region = regions.addRegion({
@@ -516,12 +518,10 @@ export const MediaShadowProvider = ({
       });
 
       setActiveRegion(region);
-      // If the active region is a meaning group region, then active the segment region.
-    } else if (activeRegion.id.startsWith("meaning-group-region")) {
-      setActiveRegion(
-        regions.getRegions().find((r) => r.id.startsWith("segment-region"))
-      );
-      // If the active region is a segment region, then create a new word region.
+      // From a segment region (or nothing selected yet), create a new word region.
+      // Meaning-group regions go through this same path so the first click on a
+      // word creates/highlights the word region immediately instead of only
+      // switching the active region back to the segment.
     } else {
       const region = regions.addRegion({
         id: `word-region-${startIndex}`,

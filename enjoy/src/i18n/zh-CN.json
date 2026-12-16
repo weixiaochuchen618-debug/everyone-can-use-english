@@ -941,5 +941,157 @@
   "checkingForUpdate": "正在检查更新",
   "updateAvailable": "有新版本",
   "quitAndInstall": "退出并安装新版本",
-  "pleaseSelect": "请选择"
+  "pleaseSelect": "请选择",
+  "vocab": {
+    "title": "生词本",
+    "loading": "加载中...",
+    "modes": {
+      "label": "复习模式",
+      "recognize": "认词翻卡",
+      "spelling": "拼写检测"
+    },
+    "actions": {
+      "startReview": "开始复习 ({{count}})",
+      "addWord": "添加生词",
+      "viewAll": "全部生词",
+      "backToReview": "返回复习",
+      "retry": "重试",
+      "undo": "撤销 (U)",
+      "flip": "翻面 (Space)",
+      "nextCard": "下一张 (Enter)",
+      "switchToRecognize": "切换到认词翻卡"
+    },
+    "stats": {
+      "total": "全部",
+      "new": "新词",
+      "learning": "学习中",
+      "review": "复习",
+      "due": "待复习"
+    },
+    "due": {
+      "now": "现在到期",
+      "minutes": "{{count}} 分钟后",
+      "hours": "{{count}} 小时后",
+      "days": "{{count}} 天后"
+    },
+    "status": {
+      "new": "新词",
+      "learning": "学习中",
+      "review": "复习"
+    },
+    "grades": {
+      "again": "忘记",
+      "hard": "模糊",
+      "good": "记得"
+    },
+    "review": {
+      "context": "语境",
+      "noContext": "暂无例句，可在「全部生词」中编辑补充。",
+      "progress": "认词翻卡 · 剩余 {{count}} 张",
+      "progressSpelling": "拼写检测 · 剩余 {{count}} 张",
+      "phrases": "词组搭配",
+      "derivatives": "派生",
+      "synonyms": "近义"
+    },
+    "empty": {
+      "title": "还没有生词",
+      "description": "手动添加生词，或在阅读/听力中查词时点击「加入生词本」。所有数据保存在本机。",
+      "lookupHint": "提示：在字幕、笔记或文章中点击单词，可打开查词弹窗加入生词本。"
+    },
+    "done": {
+      "title": "今天已复习完",
+      "nextDue": "下一张将在 {{when}} 到期",
+      "noMore": "没有更多到期卡片"
+    },
+    "spelling": {
+      "placeholder": "输入单词或短语",
+      "check": "检查",
+      "enterHint": "按 Enter 检查",
+      "emptyAnswer": "请先输入拼写",
+      "correct": "拼写正确",
+      "wrong": "拼写错误",
+      "nextHint": "按 Enter 进入下一张",
+      "undoHint": "按 U 可撤销本次评分",
+      "diffMissing": "漏写「{{char}}」",
+      "diffExtra": "多写「{{char}}」",
+      "diffWrong": "错写「{{actual}}」→「{{expected}}」",
+      "noSpellableTitle": "到期卡片暂无可拼写提示",
+      "noSpellableDescription": "拼写检测需要中文释义、英文释义或例句。请到「全部生词」补全内容，或切换到认词翻卡复习。"
+    },
+    "list": {
+      "searchPlaceholder": "搜索单词或释义",
+      "filterAll": "全部",
+      "totalCount": "共 {{count}} 个生词",
+      "contextCount": "{{count}} 条例句",
+      "spellableHint": "补全释义或例句后可拼写检测",
+      "loadMore": "加载更多",
+      "empty": "暂无生词",
+      "noMatch": "没有匹配的生词",
+      "edit": "编辑",
+      "delete": "删除"
+    },
+    "dialog": {
+      "addTitle": "添加生词",
+      "editTitle": "编辑生词",
+      "description": "输入单词后会自动从本地词典补全音标、词性、中英文释义、例句（含翻译），以及词组搭配、派生和近义；仍可手动修改。",
+      "word": "单词或短语",
+      "wordPlaceholder": "例如 independent",
+      "phonetic": "音标",
+      "pos": "词性",
+      "translation": "中文释义",
+      "definition": "英文释义",
+      "context": "例句/语境",
+      "addContext": "添加新语境",
+      "contextPlaceholder": "可选，填写包含该单词的例句",
+      "contexts": "已有语境",
+      "noContexts": "暂无例句",
+      "prefillDone": "已从本地词典补全（仍可修改）",
+      "save": "保存",
+      "saving": "保存中...",
+      "cancel": "取消",
+      "contextTranslation": "例句翻译",
+      "phrases": "词组搭配",
+      "phrasesPlaceholder": "每行一条，例如：at the age of 在…岁时",
+      "derivatives": "派生",
+      "derivativesPlaceholder": "每行一条，例如：ageless 永不显老的",
+      "synonyms": "近义",
+      "synonymsPlaceholder": "每行一条，例如：era 时代"
+    },
+    "delete": {
+      "title": "删除生词",
+      "description": "确定删除「{{word}}」吗？该生词的复习记录也会一并删除，且无法恢复。",
+      "confirm": "删除",
+      "deleting": "删除中...",
+      "cancel": "取消"
+    },
+    "lookup": {
+      "add": "加入生词本",
+      "addContext": "添加语境",
+      "added": "已在生词本",
+      "alreadyAdded": "该词已在生词本中，可在生词本列表管理。"
+    },
+    "toast": {
+      "added": "已添加",
+      "existingContextAdded": "已存在，已添加新语境",
+      "existingContextSame": "已存在，已在该语境中",
+      "saved": "已保存",
+      "savedContextAdded": "已保存并添加新语境",
+      "deleted": "已删除"
+    },
+    "errors": {
+      "UNKNOWN": "操作失败，请重试",
+      "INVALID_WORD": "单词不能为空",
+      "FIELD_TOO_LONG": "内容超过长度限制",
+      "INVALID_INPUT": "参数无效",
+      "INVALID_GRADE": "评分无效",
+      "INVALID_ANSWER": "拼写输入无效",
+      "EMPTY_ANSWER": "请输入拼写",
+      "CONTEXT_LIMIT": "例句数量已达上限（最多 20 条）",
+      "WORD_EXISTS": "单词已存在",
+      "CARD_NOT_FOUND": "生词不存在",
+      "CONTEXT_NOT_FOUND": "语境不存在",
+      "DB_NOT_READY": "数据库尚未就绪",
+      "DB_ERROR": "数据库错误，请重试"
+    }
+  }
 }

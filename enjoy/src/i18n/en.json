@@ -941,5 +941,157 @@
   "checkingForUpdate": "Checking for update",
   "updateAvailable": "Update available",
   "quitAndInstall": "Quit and install",
-  "pleaseSelect": "Please select"
+  "pleaseSelect": "Please select",
+  "vocab": {
+    "title": "Vocabulary",
+    "loading": "Loading...",
+    "modes": {
+      "label": "Review mode",
+      "recognize": "Flip cards",
+      "spelling": "Spelling"
+    },
+    "actions": {
+      "startReview": "Start review ({{count}})",
+      "addWord": "Add word",
+      "viewAll": "All words",
+      "backToReview": "Back to review",
+      "retry": "Retry",
+      "undo": "Undo (U)",
+      "flip": "Flip (Space)",
+      "nextCard": "Next (Enter)",
+      "switchToRecognize": "Switch to flip cards"
+    },
+    "stats": {
+      "total": "Total",
+      "new": "New",
+      "learning": "Learning",
+      "review": "Review",
+      "due": "Due"
+    },
+    "due": {
+      "now": "Due now",
+      "minutes": "in {{count}} min",
+      "hours": "in {{count}} h",
+      "days": "in {{count}} d"
+    },
+    "status": {
+      "new": "New",
+      "learning": "Learning",
+      "review": "Review"
+    },
+    "grades": {
+      "again": "Again",
+      "hard": "Hard",
+      "good": "Good"
+    },
+    "review": {
+      "context": "Context",
+      "noContext": "No example yet. Edit it in All words.",
+      "progress": "Flip cards · {{count}} left",
+      "progressSpelling": "Spelling · {{count}} left",
+      "phrases": "Collocations",
+      "derivatives": "Derivatives",
+      "synonyms": "Synonyms"
+    },
+    "empty": {
+      "title": "No words yet",
+      "description": "Add a word manually, or click Add to vocabulary in the lookup popup while reading or listening. Everything stays local.",
+      "lookupHint": "Tip: click a word in subtitles, notes or articles to open the lookup popup and add it here."
+    },
+    "done": {
+      "title": "All caught up",
+      "nextDue": "Next card due {{when}}",
+      "noMore": "No more due cards"
+    },
+    "spelling": {
+      "placeholder": "Type the word or phrase",
+      "check": "Check",
+      "enterHint": "Press Enter to check",
+      "emptyAnswer": "Please type the spelling first",
+      "correct": "Correct",
+      "wrong": "Wrong spelling",
+      "nextHint": "Press Enter for the next card",
+      "undoHint": "Press U to undo this review",
+      "diffMissing": "missing “{{char}}”",
+      "diffExtra": "extra “{{char}}”",
+      "diffWrong": "typed “{{actual}}” instead of “{{expected}}”",
+      "noSpellableTitle": "No spellable cards due",
+      "noSpellableDescription": "Spelling needs a Chinese translation, English definition, or example sentence. Complete the card in All words or switch to flip cards."
+    },
+    "list": {
+      "searchPlaceholder": "Search word or meaning",
+      "filterAll": "All",
+      "totalCount": "{{count}} words",
+      "contextCount": "{{count}} contexts",
+      "spellableHint": "Add a meaning or example to enable spelling",
+      "loadMore": "Load more",
+      "empty": "No words yet",
+      "noMatch": "No matching words",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "dialog": {
+      "addTitle": "Add word",
+      "editTitle": "Edit word",
+      "description": "After typing a word, the local dictionary tries to fill phonetic, part of speech, Chinese/English definitions, an example with translation, collocations, derivatives and synonyms. You can still edit everything.",
+      "word": "Word or phrase",
+      "wordPlaceholder": "e.g. independent",
+      "phonetic": "Phonetic",
+      "pos": "Part of speech",
+      "translation": "Chinese translation",
+      "definition": "English definition",
+      "context": "Example / context",
+      "addContext": "Add context",
+      "contextPlaceholder": "Optional example sentence containing the word",
+      "contexts": "Existing contexts",
+      "noContexts": "No context yet",
+      "prefillDone": "Filled from local dictionary (editable)",
+      "save": "Save",
+      "saving": "Saving...",
+      "cancel": "Cancel",
+      "contextTranslation": "Example translation",
+      "phrases": "Collocations",
+      "phrasesPlaceholder": "One per line, e.g. at the age of 在…岁时",
+      "derivatives": "Derivatives",
+      "derivativesPlaceholder": "One per line, e.g. ageless 永不显老的",
+      "synonyms": "Synonyms",
+      "synonymsPlaceholder": "One per line, e.g. era 时代"
+    },
+    "delete": {
+      "title": "Delete word",
+      "description": "Delete “{{word}}”? All review history for this word will also be removed and cannot be restored.",
+      "confirm": "Delete",
+      "deleting": "Deleting...",
+      "cancel": "Cancel"
+    },
+    "lookup": {
+      "add": "Add to vocabulary",
+      "addContext": "Add context",
+      "added": "In vocabulary",
+      "alreadyAdded": "This word is already in your vocabulary. Manage it from the vocabulary list."
+    },
+    "toast": {
+      "added": "Added",
+      "existingContextAdded": "Already exists; added new context",
+      "existingContextSame": "Already exists with this context",
+      "saved": "Saved",
+      "savedContextAdded": "Saved and added new context",
+      "deleted": "Deleted"
+    },
+    "errors": {
+      "UNKNOWN": "Something went wrong. Please try again.",
+      "INVALID_WORD": "Word is required",
+      "FIELD_TOO_LONG": "Field is too long",
+      "INVALID_INPUT": "Invalid input",
+      "INVALID_GRADE": "Invalid grade",
+      "INVALID_ANSWER": "Invalid spelling",
+      "EMPTY_ANSWER": "Please type your spelling",
+      "CONTEXT_LIMIT": "Context limit reached (max 20)",
+      "WORD_EXISTS": "Word already exists",
+      "CARD_NOT_FOUND": "Word not found",
+      "CONTEXT_NOT_FOUND": "Context not found",
+      "DB_NOT_READY": "Database is not ready",
+      "DB_ERROR": "Database error. Please try again."
+    }
+  }
 }

@@ -15,3 +15,6 @@ export * from "./user-setting";
 export * from "./transcription";
 export * from "./video";
 export * from "./document";
+export * from "./engclaw-assessment";
+export * from "./vocabulary-card";
+export * from "./vocabulary-review-log";

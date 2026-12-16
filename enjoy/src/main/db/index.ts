@@ -15,11 +15,14 @@ import {
   Message,
   Note,
   PronunciationAssessment,
+  EngclawAssessment,
   Segment,
   Speech,
   Transcription,
   Video,
   UserSetting,
+  VocabularyCard,
+  VocabularyReviewLog,
 } from "./models";
 import {
   audiosHandler,
@@ -39,6 +42,7 @@ import {
   transcriptionsHandler,
   videosHandler,
   userSettingsHandler,
+  vocabularyCardsHandler,
 } from "./handlers";
 import os from "os";
 import path from "path";
@@ -78,6 +82,7 @@ const handlers = [
   transcriptionsHandler,
   userSettingsHandler,
   videosHandler,
+  vocabularyCardsHandler,
 ];
 
 db.connect = async () => {
@@ -112,12 +117,15 @@ db.connect = async () => {
         Message,
         Note,
         PronunciationAssessment,
+        EngclawAssessment,
         Recording,
         Segment,
         Speech,
         Transcription,
         UserSetting,
         Video,
+        VocabularyCard,
+        VocabularyReviewLog,
       ],
     });
 

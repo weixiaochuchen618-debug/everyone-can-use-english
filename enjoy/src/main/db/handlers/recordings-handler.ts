@@ -4,6 +4,7 @@ import {
   Audio,
   Video,
   PronunciationAssessment,
+  EngclawAssessment,
 } from "@main/db/models";
 import {
   FindOptions,
@@ -144,6 +145,7 @@ class RecordingsHandler {
     }
 
     await recording.softDelete();
+    await EngclawAssessment.destroy({ where: { recordingId: id } });
   }
 
   private async destroyBulk(
@@ -168,6 +170,9 @@ class RecordingsHandler {
     }
     for (const recording of recordings) {
       await recording.softDelete();
+      await EngclawAssessment.destroy({
+        where: { recordingId: recording.id },
+      });
     }
   }
 

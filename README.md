@@ -1,3 +1,8 @@
+> [!NOTE]
+> **Fork 说明**：本仓库基于 [ZuodaoTech/everyone-can-use-english](https://github.com/ZuodaoTech/everyone-can-use-english) `v0.7.9` 开源定制，新增本地 Engclaw 发音评估与本地生词卡模块（认词翻卡、拼写检测、SRS 调度、本地词典增强与查词）。仓库不包含用户数据、模型权重、第三方词典或安装包；详见 [docs/engclaw-vocab/README.md](./docs/engclaw-vocab/README.md)。
+>
+> **Fork Notice**: Community fork based on upstream `v0.7.9`, adding an offline Engclaw pronunciation-assessment engine and local vocabulary cards (SRS flip cards, spelling checks, local dictionary enrichment). No user data, model weights, third-party dictionaries or installers are included. See [docs/engclaw-vocab/README.md](./docs/engclaw-vocab/README.md).
+
 <div align="center">
   <img src="./enjoy/assets/icon.png" alt="Clash" width="128" />
 </div>
@@ -16,26 +21,43 @@ AI 是当今世界上最好的外语老师，Enjoy 做 AI 最好的助教。
 
 ## 网页版
 
-Enjoy 全新版本已经上线，可访问 [https://enjoy.bot](https://enjoy.bot) 直接使用。
+Enjoy 网页版已经上线，可访问 [https://enjoy.bot](https://enjoy.bot) 直接使用。
 
-![](./enjoy/snapshots/screenshot-video.png)
-![](./enjoy/snapshots/screenshot-ebook.png)
-![](./enjoy/snapshots/screenshot-flashcard.png)
-![](./enjoy/snapshots/screenshot-course.png)
-
-## 浏览器插件
-
-Enjoy 浏览器插件已经上线，支持 YouTube 和 Netflix。可访问 [Chrome Web Store](https://chromewebstore.google.com/detail/enjoy-echo/hiijpdndbjfnffibdhajdanjekbnalob) 安装使用。
-
-![](./enjoy/snapshots/screenshot-youtube.png)
-![](./enjoy/snapshots/screenshot-netflix.png)
+<div align="center" style="display:flex;overflow:auto;gap:10px;">
+  <img src="./enjoy/snapshots/web-audios.jpg" alt="Audios" width="300" />
+  <img src="./enjoy/snapshots/web-add-audio.jpg" alt="Add Audio" width="300" />
+  <img src="./enjoy/snapshots/web-audio-shadow.jpg" alt="Shadow" width="300" />
+  <img src="./enjoy/snapshots/web-audio-assessment.jpg" alt="Assessment" width="300" />
+  <img src="./enjoy/snapshots/web-new-chat.jpg" alt="New Chat" width="300" />
+  <img src="./enjoy/snapshots/web-chat.jpg" alt="Chat" width="300" />
+</div>
 
 ---
 
-## 桌面版
+## 桌面版安装及使用
 
-新版桌面版将会是对网页版的套壳和增强，即将发布。
+下载及使用相关说明，请参阅 [文档](https://1000h.org/enjoy-app/)。
 
+## 预览
+
+<div align="center" style="display:flex;overflow:auto;">
+  <img src="./enjoy/snapshots/home.png" alt="Home" width="800" />
+
+  <img src="./enjoy/snapshots/shadow.png" alt="Home" width="800" />
+
+  <img src="./enjoy/snapshots/assessment.png" alt="Home" width="800" />
+
+  <img src="./enjoy/snapshots/document.png" alt="Home" width="800" />
+
+  <img src="./enjoy/snapshots/chat.png" alt="Home" width="800" />
+</div>
+
+## 桌面版开发
+
+```bash
+yarn install
+yarn enjoy:start
+```
 
 ## 相关阅读
 

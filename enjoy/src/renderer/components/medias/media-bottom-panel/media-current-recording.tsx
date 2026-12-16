@@ -270,22 +270,61 @@ export const MediaCurrentRecording = () => {
 
   const playWord = useCallback(
     (word: string, index: number) => {
-      const candidates = caption.timeline.filter(
-        (w: TimelineEntry) => w.text.toLowerCase() === word.toLowerCase()
-      );
-      const target = candidates[index];
-      if (!target) return;
+      if (!wavesurfer) return;
+      const timeline: TimelineEntry[] = caption?.timeline || [];
+      if (!timeline.length) return;
 
-      const wordIndex = caption.timeline.findIndex(
-        (w) => w.startTime === target.startTime
+      const lower = (word || "").toLowerCase();
+      const normalize = (value: string) =>
+        (value || "")
+          .toLowerCase()
+          .replace(/[^a-z']/g, "");
+      let candidates = timeline.filter(
+        (w: TimelineEntry) => (w.text || "").toLowerCase() === lower
       );
+      if (!candidates.length && normalize(word)) {
+        const key = normalize(word);
+        candidates = timeline.filter(
+          (w: TimelineEntry) => normalize(w.text) === key
+        );
+      }
+      if (!candidates.length) return;
+
+      const candidateIndex =
+        Number.isFinite(index) && index >= 0 && index < candidates.length
+          ? index
+          : 0;
+      const target = candidates[candidateIndex];
+      const wordIndex = timeline.findIndex(
+        (w: TimelineEntry) => w.startTime === target.startTime
+      );
+      if (wordIndex < 0) return;
+
+      const start = target.startTime;
+      const end = target.endTime;
+      if (!(end > start)) return;
 
       toggleRegion([wordIndex]);
-      setTimeout(() => {
-        wavesurfer?.playPause();
-      }, 250);
+
+      // Play the created word region immediately. The old implementation waited
+      // 250ms and called playPause(), which would pause an already-playing
+      // player and race with region/seek updates, making the button feel dead.
+      const region = mediaRegions
+        ?.getRegions()
+        .find(
+          (r) =>
+            r.id === `word-region-${wordIndex}` ||
+            (r.id.startsWith("word-region") &&
+              Math.abs(r.start - start) < 0.001 &&
+              Math.abs(r.end - end) < 0.001)
+        );
+      if (region) {
+        region.play();
+      } else {
+        void wavesurfer.play(start, end);
+      }
     },
-    [caption?.timeline, toggleRegion, wavesurfer]
+    [caption?.timeline, toggleRegion, wavesurfer, mediaRegions]
   );
 
   const calContainerSize = () => {

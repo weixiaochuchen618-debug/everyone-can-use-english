@@ -9,6 +9,7 @@ import contextMenu from "electron-context-menu";
 import Bugsnag from "@bugsnag/electron";
 import { t } from "i18next";
 import { Client } from "./api";
+import engclawManager from "@main/engclaw/manager";
 
 const logger = log.scope("main");
 
@@ -158,6 +159,9 @@ app.on("activate", () => {
 
 // Clean up cache folder before quit
 app.on("before-quit", () => {
+  try {
+    engclawManager.shutdown();
+  } catch (err) {}
   try {
     fs.emptyDirSync(settings.cachePath());
   } catch (err) {}

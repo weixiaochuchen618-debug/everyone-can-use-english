@@ -304,6 +304,12 @@ export const MediaPlayerControls = () => {
 
       regions.on("region-out", (region) => {
         if (region.id !== activeRegion?.id) return;
+        // Selecting another word removes the previous word region and creates
+        // a new one. The removed region can still produce a final region-out
+        // during the seek to the new word; ignoring it prevents pausing and
+        // jumping back to the previous word (which made the first click on
+        // the next word appear to do nothing).
+        if (!regions.getRegions().includes(region)) return;
         if (playMode === "all" || isLoopPausing.current) return;
 
         // Pause immediately
@@ -311,6 +317,7 @@ export const MediaPlayerControls = () => {
 
         // Use requestAnimationFrame to prevent recursion
         requestAnimationFrame(() => {
+          if (!regions.getRegions().includes(region)) return;
           if (playMode === "loop") {
             // Set time and play with proper guards
             if (!isLoopPausing.current) {
@@ -341,6 +348,10 @@ export const MediaPlayerControls = () => {
         isLoopPausing.current
       )
         return;
+      // Selecting another word removes the previous word region. Do not let
+      // the loop-mode interval act on that stale activeRegion before React
+      // has committed the newly selected word.
+      if (!regions.getRegions().includes(activeRegion)) return;
 
       const currentTime = wavesurfer.getCurrentTime();
       const EPSILON = 0.01;

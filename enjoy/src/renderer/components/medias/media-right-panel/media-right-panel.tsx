@@ -52,7 +52,6 @@ export const MediaRightPanel = (props: {
   };
 
   const toggleSeletedIndex = (index: number) => {
-    if (!activeRegion) return;
     if (editingRegion) {
       toast.warning(t("currentRegionIsBeingEdited"));
       return;

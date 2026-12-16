@@ -1,4 +1,4 @@
-import { useEffect, useContext, useState, useRef } from "react";
+import { useEffect, useContext, useState, useRef, useMemo, useCallback } from "react";
 import {
   AppSettingsProviderContext,
   DictProviderContext,
@@ -38,10 +38,22 @@ import {
 import { useAudioRecorder } from "react-audio-voice-recorder";
 import { t } from "i18next";
 import { usePronunciationAssessments } from "@/renderer/hooks";
+import { AddToVocabularyButton } from "@renderer/components/vocabulary";
+import { toBaseLanguage } from "@renderer/lib/vocabulary";
 
 export const LookupWidget = () => {
-  const { EnjoyApp } = useContext(AppSettingsProviderContext);
+  const { EnjoyApp, learningLanguage } = useContext(AppSettingsProviderContext);
   const { currentDictValue } = useContext(DictProviderContext);
+  const [aiLookupHint, setAiLookupHint] = useState<{
+    word: string;
+    lookup: LookupType | null;
+  } | null>(null);
+  const handleAiResult = useCallback(
+    (word: string, lookup: LookupType | null) => {
+      setAiLookupHint({ word, lookup });
+    },
+    []
+  );
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<{
     word: string;
@@ -55,6 +67,25 @@ export const LookupWidget = () => {
   }>();
   const [history, setHistory] = useState<string[]>([]);
   const [current, setCurrent] = useState("");
+
+  const lookupHint = useMemo(() => {
+    if (
+      !selected?.word ||
+      !aiLookupHint ||
+      aiLookupHint.word !== selected.word ||
+      !aiLookupHint.lookup?.meaning
+    ) {
+      return null;
+    }
+    const meaning = aiLookupHint.lookup.meaning;
+    return {
+      word: selected.word,
+      phonetic: meaning.pronunciation || "",
+      pos: meaning.pos || "",
+      definition: meaning.definition || "",
+      translation: meaning.translation || "",
+    };
+  }, [selected?.word, aiLookupHint]);
 
   const handleSelectionChanged = (
     _word: string,
@@ -163,6 +194,16 @@ export const LookupWidget = () => {
                     <DictSelect />
                   </div>
                 </div>
+                <div className="flex items-center justify-end">
+                  <AddToVocabularyButton
+                    word={selected.word}
+                    context={selected.context}
+                    sourceType={selected.sourceType}
+                    sourceId={selected.sourceId}
+                    language={toBaseLanguage(learningLanguage || "en")}
+                    lookupHint={lookupHint}
+                  />
+                </div>
 
                 <div className="">
                   <VocabularyPronunciationAssessment word={current} />
@@ -175,6 +216,7 @@ export const LookupWidget = () => {
                     context={selected?.context}
                     sourceId={selected?.sourceId}
                     sourceType={selected?.sourceType}
+                    onResult={handleAiResult}
                   />
                 ) : currentDictValue === "cambridge" ? (
                   <CamdictLookupResult word={selected?.word} />

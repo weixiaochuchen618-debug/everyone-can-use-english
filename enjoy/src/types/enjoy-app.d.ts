@@ -276,6 +276,16 @@ type EnjoyAppType = {
     update: (id: string, params: any) => Promise<PronunciationAssessmentType>;
     destroy: (id: string) => Promise<void>;
   };
+  engclaw: {
+    getStatus: () => Promise<any>;
+    setEnabled: (enabled: boolean) => Promise<any>;
+    analyze: (recordingId: string, requestId: string) => Promise<any>;
+    cancel: (requestId: string) => Promise<void>;
+    getAssessment: (recordingId: string) => Promise<any | null>;
+    destroyAssessment: (recordingId: string) => Promise<boolean>;
+    onState: (callback: (status: any) => void) => void;
+    removeStateListeners: () => void;
+  };
   conversations: {
     findAll: (params: any) => Promise<ConversationType[]>;
     findOne: (params: any) => Promise<ConversationType>;
@@ -450,4 +460,5 @@ type EnjoyAppType = {
     upload: (id: string) => Promise<void>;
     cleanUp: () => Promise<void>;
   };
+  vocabularyCards: VocabularyCardsApi;
 };

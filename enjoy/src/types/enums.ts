@@ -13,6 +13,7 @@ export enum UserSettingKeyEnum {
   DICTS = "dicts",
   RECORDER = "recorder",
   ECHOGARDEN = "echogarden",
+  VOCABULARY_REVIEW_MODE = "vocabulary_review_mode",
 }
 
 export enum SttEngineOptionEnum {

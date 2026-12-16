@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useCallback, useContext, useMemo, useState } from "react";
 import {
   AppSettingsProviderContext,
   MediaShadowProviderContext,
@@ -16,6 +16,8 @@ import {
   DictSelect,
   VocabularyPronunciationAssessment,
 } from "@renderer/components";
+import { AddToVocabularyButton } from "@renderer/components/vocabulary";
+import { toBaseLanguage } from "@renderer/lib/vocabulary";
 
 /*
  * Translation tab content.
@@ -54,6 +56,35 @@ const SelectedWords = (props: {
     .map((index) => caption.timeline[index]?.text || "")
     .join(" ")
     .trim();
+
+  const [aiLookupHint, setAiLookupHint] = useState<{
+    word: string;
+    lookup: LookupType | null;
+  } | null>(null);
+  const handleAiResult = useCallback(
+    (resultWord: string, lookup: LookupType | null) => {
+      setAiLookupHint({ word: resultWord, lookup });
+    },
+    []
+  );
+  const lookupHint = useMemo(() => {
+    if (
+      !word ||
+      !aiLookupHint ||
+      aiLookupHint.word !== word ||
+      !aiLookupHint.lookup?.meaning
+    ) {
+      return null;
+    }
+    const meaning = aiLookupHint.lookup.meaning;
+    return {
+      word,
+      phonetic: meaning.pronunciation || "",
+      pos: meaning.pos || "",
+      definition: meaning.definition || "",
+      translation: meaning.translation || "",
+    };
+  }, [word, aiLookupHint]);
 
   if (selectedIndices.length === 0)
     return (
@@ -105,8 +136,18 @@ const SelectedWords = (props: {
             );
           })}
         </div>
-        <div className="w-60">
-          <DictSelect />
+        <div className="flex flex-col items-end gap-2">
+          <div className="w-60">
+            <DictSelect />
+          </div>
+          <AddToVocabularyButton
+            word={word}
+            context={caption.text}
+            sourceId={transcription.targetId}
+            sourceType={transcription.targetType}
+            language={toBaseLanguage(learningLanguage || "en")}
+            lookupHint={lookupHint}
+          />
         </div>
       </div>
 
@@ -123,6 +164,7 @@ const SelectedWords = (props: {
             context={caption.text}
             sourceId={transcription.targetId}
             sourceType={transcription.targetType}
+            onResult={handleAiResult}
           />
         ) : (
           <DictLookupResult word={word} autoHeight={true} />

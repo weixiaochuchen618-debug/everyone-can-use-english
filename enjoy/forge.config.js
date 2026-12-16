@@ -5,6 +5,7 @@ import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import pkg from "./package.json" with { type: "json" };
 
 const config = {
+  outDir: process.env.ENJOY_FORGE_OUT_DIR || "out",
   packagerConfig: {
     asar: {
       // Binary files won't work in asar, so we need to unpack them
@@ -13,6 +14,7 @@ const config = {
     icon: "./assets/icon",
     name: "Enjoy",
     executableName: "enjoy",
+    extraResource: ["../engclaw-worker"],
     protocols: [
       {
         name: "Enjoy",
@@ -37,8 +39,10 @@ const config = {
     },
     {
       name: "@electron-forge/maker-squirrel",
-      config: (arch) => ({
-        remoteReleases: `https://dl.enjoy.bot/app/win32/${arch}`,
+      config: () => ({
+        // Custom local-Engclaw build: never sync or delta against upstream
+        // releases, and never fetch remote metadata during local packaging.
+        noDelta: true,
       }),
     },
     {

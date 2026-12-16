@@ -5,6 +5,7 @@ import {
   ApiUrlSettings,
   Appearance,
   DefaultEngineSettings,
+  PronunciationEngineSettings,
   Hotkeys,
   UserSettings,
   BalanceSettings,
@@ -46,6 +47,8 @@ export const Preferences = () => {
           <TtsSettings />
           <Separator />
           <DefaultEngineSettings />
+          <Separator />
+          <PronunciationEngineSettings />
           <Separator />
         </div>
       ),

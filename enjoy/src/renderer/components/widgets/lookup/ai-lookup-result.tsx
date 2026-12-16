@@ -1,4 +1,4 @@
-import { useEffect, useContext, useState } from "react";
+import { useEffect, useContext, useState, useRef } from "react";
 import { AppSettingsProviderContext } from "@renderer/context";
 import { Button, toast } from "@renderer/components/ui";
 import { useAiCommand } from "@renderer/hooks";
@@ -11,8 +11,11 @@ export const AiLookupResult = (props: {
   context?: string;
   sourceType?: string;
   sourceId?: string;
+  onResult?: (word: string, lookup: LookupType | null) => void;
 }) => {
-  const { word, context = "", sourceType, sourceId } = props;
+  const { word, context = "", sourceType, sourceId, onResult } = props;
+  const onResultRef = useRef(onResult);
+  onResultRef.current = onResult;
   const { webApi, EnjoyApp } = useContext(AppSettingsProviderContext);
 
   const [lookingUp, setLookingUp] = useState<boolean>(false);
@@ -77,6 +80,10 @@ export const AiLookupResult = (props: {
 
     fetchCachedLookup();
   }, [word, context]);
+
+  useEffect(() => {
+    onResultRef.current?.(word, result ?? null);
+  }, [result, word]);
 
   if (!word) return null;
 

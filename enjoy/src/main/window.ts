@@ -21,6 +21,7 @@ import { AudibleProvider, TedProvider, YoutubeProvider } from "@main/providers";
 import Ffmpeg from "@main/ffmpeg";
 import { Waveform } from "./waveform";
 import echogarden from "./echogarden";
+import engclawManager from "./engclaw/manager";
 import camdict from "./camdict";
 import dict from "./dict";
 import mdict from "./mdict";
@@ -93,6 +94,9 @@ main.init = async () => {
 
   // ffmpeg
   ffmpeg.registerIpcHandlers();
+
+  // local Engclaw pronunciation engine (opt-in, default Azure)
+  engclawManager.registerIpcHandlers();
 
   // AudibleProvider
   audibleProvider.registerIpcHandlers();
@@ -514,11 +518,13 @@ main.init = async () => {
   });
 
   ipcMain.handle("app-check-for-updates", () => {
-    autoUpdater.checkForUpdates();
+    // Disabled in the local-Engclaw build: do not replace this custom build
+    // with an upstream release that has no local engine.
+    return null;
   });
 
   ipcMain.handle("app-quit-and-install", () => {
-    autoUpdater.quitAndInstall();
+    return null;
   });
 
   ipcMain.on("app-on-updater", () => {

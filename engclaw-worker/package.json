@@ -1,0 +1,12 @@
+{
+  "name": "enjoy-engclaw-worker",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Local Engclaw pronunciation worker bundled into Enjoy 0.7.9 (not an npm workspace)",
+  "scripts": {
+    "build": "node build-worker.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
+}
