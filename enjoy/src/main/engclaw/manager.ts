@@ -16,7 +16,7 @@ const ENGCLAW_LOCAL = "engclaw-local";
 const ENGINE_NAME = "Engclaw 0.8.0 · CPU";
 const MODEL_VERSION = "engclaw-0.8.0-models-1";
 const WORKER_VERSION = "engclaw-0.8.0-enjoy-worker-1";
-const MAX_LOCAL_DURATION_MS = 60_000;
+const MAX_LOCAL_DURATION_MS = 5 * 60_000;
 const READY_TIMEOUT_MS = 60_000;
 
 export type PronunciationEngine = "azure" | "engclaw-local";
@@ -511,7 +511,7 @@ class EngclawManager {
     if (recording.duration > MAX_LOCAL_DURATION_MS) {
       throw engError(
         "AUDIO_TOO_LONG",
-        "本地分析仅支持 60 秒以内录音，请改用 Azure 评估"
+        "本地分析仅支持 5 分钟以内录音，请改用 Azure 评估"
       );
     }
 
@@ -560,7 +560,10 @@ class EngclawManager {
       this.emitStatus();
       job.tempWav = await this.prepareAudio(job);
       if (job.cancelled) throw engError("CANCELLED", "本地分析已取消");
-      const timeoutMs = this.timeoutForDuration(job.recording.duration || 0);
+      const timeoutMs = this.timeoutForDuration(
+        job.recording.duration || 0,
+        job.referenceText
+      );
       job.timer = setTimeout(() => this.onJobTimeout(job), timeoutMs);
       this.status.workerState = "busy";
       this.status.stage = "queued";
@@ -581,10 +584,16 @@ class EngclawManager {
     }
   }
 
-  private timeoutForDuration(durationMs: number): number {
-    if (durationMs <= 10_000) return 15_000;
-    if (durationMs <= 30_000) return 40_000;
-    return 100_000;
+  private timeoutForDuration(durationMs: number, referenceText = ""): number {
+    let durationBudget: number;
+    if (durationMs <= 10_000) durationBudget = 15_000;
+    else if (durationMs <= 30_000) durationBudget = 40_000;
+    else if (durationMs <= 60_000) durationBudget = 100_000;
+    else durationBudget = Math.min(600_000, Math.round(durationMs * 4));
+    // Full-text references take longer to synthesize and align even when the
+    // learner's recording is short, so budget by reference length as well.
+    const textBudget = 15_000 + referenceText.length * 120;
+    return Math.min(600_000, Math.max(durationBudget, textBudget));
   }
 
   private async prepareAudio(job: Job): Promise<string> {

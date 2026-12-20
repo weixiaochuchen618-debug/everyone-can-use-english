@@ -17,6 +17,12 @@ export default () => {
         <BreadcrumbList>
           <BreadcrumbItem>
             <BreadcrumbLink asChild>
+              <Link to={`/audios`}>{t("sidebar.audios")}</Link>
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <BreadcrumbLink asChild>
               <Link to={`/pronunciation_assessments`}>
                 {t("sidebar.pronunciationAssessment")}
               </Link>

@@ -9,10 +9,8 @@ import {
   AvatarImage,
   Breadcrumb,
   BreadcrumbItem,
-  BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbPage,
-  BreadcrumbSeparator,
   Button,
   Tabs,
   TabsContent,
@@ -58,12 +56,8 @@ export default () => {
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
-              <BreadcrumbLink asChild>
-                <Link to="/community">{t("sidebar.community")}</Link>
-              </BreadcrumbLink>
+              <BreadcrumbPage>{user.name}</BreadcrumbPage>
             </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbPage>{user.name}</BreadcrumbPage>
           </BreadcrumbList>
         </Breadcrumb>
 

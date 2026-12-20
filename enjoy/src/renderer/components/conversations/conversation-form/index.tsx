@@ -33,6 +33,8 @@ import {
   AppSettingsProviderContext,
   AISettingsProviderContext,
 } from "@renderer/context";
+import { getModelInfo, migrateModelId } from "@renderer/lib/llm-providers";
+import { getModelContextWindow } from "@renderer/lib/context-window";
 import { LoaderIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -49,28 +51,31 @@ export const ConversationForm = (props: {
 }) => {
   const { conversation, onFinish } = props;
   const [submitting, setSubmitting] = useState<boolean>(false);
-  const [gptProviders, setGptProviders] = useState<any>(GPT_PROVIDERS);
   const [ttsProviders, setTtsProviders] = useState<any>(TTS_PROVIDERS);
   const { EnjoyApp, webApi, learningLanguage } = useContext(
     AppSettingsProviderContext
   );
-  const { openai } = useContext(AISettingsProviderContext);
+  const { gptProviders: catalogProviders, ttsConfig } = useContext(
+    AISettingsProviderContext
+  );
+  const gptProviders = catalogProviders || GPT_PROVIDERS;
   const navigate = useNavigate();
 
   const conversationFormSchema = z.object({
     name: z.string().optional(),
-    engine: z.enum(["enjoyai", "openai", "ollama"]).default("openai"),
+    engine: z.string().default("openai"),
     configuration: z.object({
       type: z.enum(["gpt", "tts"]),
       model: z.string().optional(),
       baseUrl: z.string().optional(),
       roleDefinition: z.string().optional(),
       temperature: z.number().min(0).max(1).default(0.2),
+      reasoningEffort: z.string().optional(),
       numberOfChoices: z.number().min(1).default(1),
       maxTokens: z.number().min(-1).default(2048),
       presencePenalty: z.number().min(-2).max(2).default(0),
       frequencyPenalty: z.number().min(-2).max(2).default(0),
-      historyBufferSize: z.number().min(0).default(10),
+      contextWindow: z.number().min(1024).optional(),
       tts: z.object({
         language: z.string().default(learningLanguage).optional(),
         engine: z.enum(["openai", "enjoyai"]).default("enjoyai"),
@@ -80,32 +85,6 @@ export const ConversationForm = (props: {
       }),
     }),
   });
-
-  const refreshGptProviders = async () => {
-    let providers = GPT_PROVIDERS;
-
-    try {
-      const config = await webApi.config("gpt_providers");
-      providers = Object.assign(providers, config);
-    } catch (e) {
-      console.warn(`Failed to fetch remote GPT config: ${e.message}`);
-    }
-
-    try {
-      const response = await fetch(providers["ollama"]?.baseUrl + "/api/tags");
-      providers["ollama"].models = (await response.json()).models.map(
-        (m: any) => m.name
-      );
-    } catch (e) {
-      console.warn(`No ollama server found: ${e.message}`);
-    }
-
-    if (openai.models) {
-      providers["openai"].models = openai.models.split(",");
-    }
-
-    setGptProviders({ ...providers });
-  };
 
   const destroyConversation = async () => {
     if (!conversation.id) return;
@@ -129,37 +108,49 @@ export const ConversationForm = (props: {
   };
 
   useEffect(() => {
-    refreshGptProviders();
     refreshTtsProviders();
   }, []);
 
   const defaultConfig = JSON.parse(JSON.stringify(conversation || {}));
-
-  if (defaultConfig.engine === "openai" && openai) {
-    if (!defaultConfig.configuration) {
-      defaultConfig.configuration = {};
-    }
-    if (!defaultConfig.configuration.model) {
-      defaultConfig.configuration.model = openai.model;
-    }
-    if (!defaultConfig.configuration.baseUrl) {
-      defaultConfig.configuration.baseUrl = openai.baseUrl;
-    }
+  if (!defaultConfig.engine) {
+    defaultConfig.engine = "openai";
+  }
+  if (!defaultConfig.configuration) {
+    defaultConfig.configuration = {};
+  }
+  if (defaultConfig.configuration.model) {
+    defaultConfig.configuration.model = migrateModelId(
+      defaultConfig.engine,
+      defaultConfig.configuration.model
+    );
+  } else {
+    defaultConfig.configuration.model = (
+      gptProviders[defaultConfig.engine]?.models || []
+    )[0];
   }
 
-  if (defaultConfig.configuration.tts?.engine === "openai" && openai) {
-    if (!defaultConfig.configuration.tts?.baseUrl) {
-      defaultConfig.configuration.tts.baseUrl = openai.baseUrl;
-    }
-  }
-
-  if (!defaultConfig.configuration.tts) {
-    defaultConfig.configuration.tts = {};
-  }
-
-  if (!defaultConfig.configuration.tts.language) {
-    defaultConfig.configuration.tts.language = learningLanguage;
-  }
+  const normalizeTtsConfig = (tts: any = {}) => {
+    const fallbackEngine = ["enjoyai", "openai"].includes(ttsConfig?.engine)
+      ? ttsConfig.engine
+      : "enjoyai";
+    const engineValid = ["enjoyai", "openai"].includes(tts.engine);
+    const engine = engineValid ? tts.engine : fallbackEngine;
+    const defaultModel =
+      engine === "enjoyai" ? "openai/tts-1" : "tts-1";
+    return {
+      ...tts,
+      engine,
+      model:
+        (engineValid && tts.model) ||
+        ttsConfig?.model ||
+        defaultModel,
+      voice: tts.voice || ttsConfig?.voice || "alloy",
+      language: tts.language || ttsConfig?.language || learningLanguage,
+    };
+  };
+  defaultConfig.configuration.tts = normalizeTtsConfig(
+    defaultConfig.configuration.tts
+  );
 
   const form = useForm<z.infer<typeof conversationFormSchema>>({
     resolver: zodResolver(conversationFormSchema),
@@ -171,6 +162,11 @@ export const ConversationForm = (props: {
           configuration: {
             type: conversation.configuration.type || "gpt",
             ...conversation.configuration,
+            model: migrateModelId(
+              conversation.engine,
+              conversation.configuration.model
+            ),
+            tts: normalizeTtsConfig(conversation.configuration.tts),
           },
         }
       : {
@@ -232,7 +228,7 @@ export const ConversationForm = (props: {
 
       if (
         configuration.type === "gpt" &&
-        !gptProviders[engine]?.configurable.includes(key)
+        !(gptProviders[engine]?.configurable || []).includes(key)
       ) {
         // @ts-ignore
         delete configuration[key];
@@ -240,23 +236,37 @@ export const ConversationForm = (props: {
 
       if (
         configuration.type === "tts" &&
-        !ttsProviders[engine]?.configurable.includes(key)
+        !(ttsProviders[engine]?.configurable || []).includes(key)
       ) {
         // @ts-ignore
         delete configuration.tts[key];
       }
     });
 
-    // use default base url if not set
-    if (!configuration.baseUrl) {
-      configuration.baseUrl = gptProviders[engine]?.baseUrl;
+    if (
+      configuration.type === "gpt" &&
+      (!configuration.maxTokens || configuration.maxTokens < 1)
+    ) {
+      configuration.maxTokens = 2048;
+    }
+    if (configuration.type === "gpt" && !configuration.reasoningEffort) {
+      delete configuration.reasoningEffort;
+    }
+    if (
+      configuration.type === "gpt" &&
+      typeof configuration.contextWindow === "number"
+    ) {
+      const maxWindow = getModelContextWindow(
+        getModelInfo(gptProviders, engine, configuration.model)
+      );
+      if (
+        configuration.contextWindow < 1024 ||
+        configuration.contextWindow > maxWindow
+      ) {
+        delete configuration.contextWindow;
+      }
     }
 
-    // use default base url if not set
-    if (!configuration?.tts?.baseUrl) {
-      configuration.tts ||= {};
-      configuration.tts.baseUrl = gptProviders[engine]?.baseUrl;
-    }
 
     // validates tts voice
     const ttsEngine = configuration.tts.engine;

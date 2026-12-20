@@ -13,7 +13,7 @@ const logger = log.scope("dict");
 const sqlite = sqlite3.verbose();
 
 export class DictHandler {
-  private cache = new LRUCache({ max: 20 });
+  private cache = new LRUCache({ max: 100 });
   private db: Database;
   private currentDict: string;
 

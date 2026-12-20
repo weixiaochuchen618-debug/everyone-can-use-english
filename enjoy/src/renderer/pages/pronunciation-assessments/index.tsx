@@ -9,6 +9,12 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
   Button,
   Label,
   Select,
@@ -25,7 +31,7 @@ import {
   toast,
 } from "@renderer/components/ui";
 import { ChevronDownIcon, ChevronLeftIcon } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { t } from "i18next";
 import {
   PronunciationAssessmentCard,
@@ -140,6 +146,22 @@ export default () => {
   return (
     <>
       <div className="min-h-full px-4 py-6 lg:px-8 max-w-5xl mx-auto">
+        <Breadcrumb className="mb-4">
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink asChild>
+                <Link to="/audios">{t("sidebar.audios")}</Link>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>
+                {t("sidebar.pronunciationAssessment")}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+
         <div className="flex items-center justify-between mb-4">
           <div className="">
             <div className="flex items-center gap-2">

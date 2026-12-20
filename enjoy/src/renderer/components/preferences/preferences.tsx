@@ -48,6 +48,8 @@ export const Preferences = () => {
           <Separator />
           <DefaultEngineSettings />
           <Separator />
+          <OpenaiSettings />
+          <Separator />
           <PronunciationEngineSettings />
           <Separator />
         </div>
@@ -81,8 +83,6 @@ export const Preferences = () => {
           <ProxySettings />
           <Separator />
           <NetworkState />
-          <Separator />
-          <OpenaiSettings />
           <Separator />
           <RecorderSettings />
           <Separator />

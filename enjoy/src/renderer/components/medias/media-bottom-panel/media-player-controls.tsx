@@ -40,6 +40,8 @@ const PLAYBACK_RATE_OPTIONS = [0.75, 0.8, 0.9, 1.0];
 export const MediaPlayerControls = () => {
   const {
     decoded,
+    playMode,
+    setPlayMode,
     wavesurfer,
     currentTime,
     currentSegmentIndex,
@@ -58,13 +60,60 @@ export const MediaPlayerControls = () => {
   } = useContext(MediaShadowProviderContext);
   const { EnjoyApp } = useContext(AppSettingsProviderContext);
   const { currentHotkeys } = useContext(HotKeysSettingsProviderContext);
-  const [playMode, setPlayMode] = useState<"loop" | "single" | "all">("single");
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [grouping, setGrouping] = useState(false);
   const isLoopPausing = useRef(false);
 
+  const timelineStartTime = () => {
+    const timeline = transcription?.result?.timeline;
+    const start = timeline?.[0]?.startTime;
+    return Number.isFinite(start) ? start : 0;
+  };
+
+  const previousPlayModeRef = useRef<"single" | "loop" | "all">(playMode);
+
+  /**
+   * Reposition the playhead when the play mode actually changes:
+   * - "play all": start from the first sentence so pressing play (or record)
+   *   covers the whole text.
+   * - "single" / "loop": snap to the start of the selected sentence.
+   */
+  useEffect(() => {
+    if (previousPlayModeRef.current === playMode) return;
+    previousPlayModeRef.current = playMode;
+
+    if (!wavesurfer) return;
+    if (!transcription?.result?.timeline?.length) return;
+
+    if (playMode === "all") {
+      const start = timelineStartTime();
+      setCurrentSegmentIndex(0);
+      wavesurfer.setTime(parseFloat(start.toFixed(6)));
+      wavesurfer.setScrollTime(start);
+      return;
+    }
+
+    const segment = transcription.result.timeline[currentSegmentIndex];
+    if (segment) {
+      const start = parseFloat(segment.startTime.toFixed(6));
+      wavesurfer.setTime(start);
+      wavesurfer.setScrollTime(start);
+    }
+  }, [playMode]);
+
   const playOrPause = () => {
     if (!wavesurfer) return;
+
+    if (!wavesurfer.isPlaying() && playMode === "all") {
+      const duration = wavesurfer.getDuration();
+      const time = wavesurfer.getCurrentTime();
+      if (duration > 0 && time >= duration - 0.1) {
+        const start = timelineStartTime();
+        setCurrentSegmentIndex(0);
+        wavesurfer.setTime(parseFloat(start.toFixed(6)));
+        wavesurfer.setScrollTime(start);
+      }
+    }
 
     wavesurfer.playPause();
   };
@@ -76,6 +125,11 @@ export const MediaPlayerControls = () => {
     if (!segment) return;
 
     setCurrentSegmentIndex(currentSegmentIndex - 1);
+    if (!wavesurfer.isPlaying()) {
+      const start = parseFloat(segment.startTime.toFixed(6));
+      wavesurfer.setTime(start);
+      wavesurfer.setScrollTime(start);
+    }
   };
 
   const onNext = () => {
@@ -84,6 +138,11 @@ export const MediaPlayerControls = () => {
     if (!segment) return;
 
     setCurrentSegmentIndex(currentSegmentIndex + 1);
+    if (!wavesurfer.isPlaying()) {
+      const start = parseFloat(segment.startTime.toFixed(6));
+      wavesurfer.setTime(start);
+      wavesurfer.setScrollTime(start);
+    }
   };
 
   /*
@@ -601,6 +660,7 @@ export const MediaPlayerControls = () => {
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
+              data-testid="media-play-mode-trigger"
               data-tooltip-id="media-shadow-tooltip"
               data-tooltip-content={t("switchPlayMode")}
               className="aspect-square p-0 h-8"
@@ -612,6 +672,7 @@ export const MediaPlayerControls = () => {
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuItem
+              data-testid="media-play-mode-single"
               className={playMode === "single" ? "bg-muted" : ""}
               onClick={() => setPlayMode("single")}
             >
@@ -619,6 +680,7 @@ export const MediaPlayerControls = () => {
               <span>{t("playSingleSegment")}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
+              data-testid="media-play-mode-loop"
               className={playMode === "loop" ? "bg-muted" : ""}
               onClick={() => setPlayMode("loop")}
             >
@@ -626,6 +688,7 @@ export const MediaPlayerControls = () => {
               <span>{t("playInLoop")}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
+              data-testid="media-play-mode-all"
               className={playMode === "all" ? "bg-muted" : ""}
               onClick={() => setPlayMode("all")}
             >

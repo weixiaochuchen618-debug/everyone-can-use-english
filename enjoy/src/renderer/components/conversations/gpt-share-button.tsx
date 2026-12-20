@@ -1,7 +1,6 @@
 import { AppSettingsProviderContext } from "@renderer/context";
 import { t } from "i18next";
 import { useContext } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +21,6 @@ export const GPTShareButton = (props: {
 }) => {
   const { conversation } = props;
   const { webApi } = useContext(AppSettingsProviderContext);
-  const navigate = useNavigate();
 
   const handleShare = () => {
     const { configuration } = conversation;
@@ -48,15 +46,6 @@ export const GPTShareButton = (props: {
       .then(() => {
         toast.success(t("sharedSuccessfully"), {
           description: t("sharedGpt"),
-          action: {
-            label: t("view"),
-            onClick: () => {
-              navigate("/community");
-            },
-          },
-          actionButtonStyle: {
-            backgroundColor: "var(--primary)",
-          },
         });
       })
       .catch((err) => {

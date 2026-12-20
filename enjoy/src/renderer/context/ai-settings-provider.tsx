@@ -5,6 +5,15 @@ import {
 } from "@renderer/context";
 import { SttEngineOptionEnum, UserSettingKeyEnum } from "@/types/enums";
 import { GPT_PROVIDERS, TTS_PROVIDERS } from "@renderer/components";
+import {
+  applyChannelModelOverrides,
+  cloneGptProviders,
+  mergeGptProviders,
+  migrateGptEngine,
+  resolveChannelConfig,
+  type LlmChannelConfig,
+  type LlmProviderCatalog,
+} from "@renderer/lib/llm-providers";
 import { WHISPER_MODELS } from "@/constants";
 import log from "electron-log/renderer";
 
@@ -14,10 +23,16 @@ type AISettingsProviderState = {
   sttEngine?: SttEngineOptionEnum;
   setSttEngine?: (name: string) => Promise<void>;
   openai?: LlmProviderType;
-  setOpenai?: (config: LlmProviderType) => void;
+  setOpenai?: (config: LlmProviderType) => Promise<void>;
+  channels?: Record<string, LlmChannelConfig>;
+  setChannel?: (
+    providerId: string,
+    config: LlmChannelConfig
+  ) => Promise<void>;
+  getChannelConfig?: (providerId: string) => LlmProviderType;
   setGptEngine?: (engine: GptEngineSettingType) => void;
   currentGptEngine?: GptEngineSettingType;
-  gptProviders?: typeof GPT_PROVIDERS;
+  gptProviders?: LlmProviderCatalog;
   ttsProviders?: typeof TTS_PROVIDERS;
   ttsConfig?: TtsConfigType;
   setTtsConfig?: (config: TtsConfigType) => Promise<void>;
@@ -37,7 +52,9 @@ export const AISettingsProvider = ({
 }) => {
   const { EnjoyApp, libraryPath, user, apiUrl, webApi, learningLanguage } =
     useContext(AppSettingsProviderContext);
-  const [gptProviders, setGptProviders] = useState<any>(GPT_PROVIDERS);
+  const [gptProviders, setGptProviders] = useState<LlmProviderCatalog>(() =>
+    cloneGptProviders(GPT_PROVIDERS)
+  );
   const [ttsProviders, setTtsProviders] = useState<any>(TTS_PROVIDERS);
   const db = useContext(DbProviderContext);
 
@@ -50,48 +67,66 @@ export const AISettingsProvider = ({
   const [gptEngine, setGptEngine] = useState<GptEngineSettingType>({
     name: "enjoyai",
     models: {
-      default: "gpt-4o",
+      default: "gpt-6.2-sol",
     },
   });
-  const [openai, setOpenai] = useState<LlmProviderType>(null);
+  const [channels, setChannels] = useState<Record<string, LlmChannelConfig>>(
+    {}
+  );
+
+  const openai: LlmProviderType | null = channels.openai
+    ? Object.assign({ name: "openai" }, channels.openai)
+    : null;
+
+  const getChannelConfig = (providerId: string): LlmProviderType => {
+    return resolveChannelConfig(gptProviders, channels, providerId);
+  };
 
   const refreshGptProviders = async () => {
-    let providers = GPT_PROVIDERS;
+    let providers = cloneGptProviders(GPT_PROVIDERS);
 
     try {
       const config = await webApi.config("gpt_providers");
-      providers = Object.assign(providers, config);
-    } catch (e) {
-      console.warn(`Failed to fetch remote GPT config: ${e.message}`);
+      providers = mergeGptProviders(providers, config);
+    } catch (e: any) {
+      console.warn(`Failed to fetch remote GPT config: ${e?.message || e}`);
     }
 
-    try {
-      const response = await fetch(providers["ollama"]?.baseUrl + "/api/tags");
-      providers["ollama"].models = (await response.json()).models.map(
-        (m: any) => m.name
-      );
-    } catch (e) {
-      console.warn(`No ollama server found: ${e.message}`);
+    providers = applyChannelModelOverrides(providers, channels);
+
+    if (providers["ollama"]) {
+      try {
+        const ollamaBase = (
+          channels?.ollama?.baseUrl ||
+          providers["ollama"].baseUrl ||
+          "http://localhost:11434"
+        ).replace(/\/+$/, "");
+        const response = await fetch(`${ollamaBase}/api/tags`);
+        if (response.ok) {
+          const data = await response.json();
+          providers["ollama"].models = (data?.models || []).map(
+            (m: any) => m.name
+          );
+        }
+      } catch (e: any) {
+        console.warn(`No ollama server found: ${e?.message || e}`);
+      }
     }
 
-    if (openai?.models) {
-      providers["openai"].models = openai.models.split(",");
-    }
-
-    setGptProviders({ ...providers });
+    setGptProviders(providers);
   };
 
   const refreshTtsProviders = async () => {
-    let providers = TTS_PROVIDERS;
+    const providers = JSON.parse(JSON.stringify(TTS_PROVIDERS));
 
     try {
       const config = await webApi.config("tts_providers_v2");
-      providers = Object.assign(providers, config);
-    } catch (e) {
-      console.warn(`Failed to fetch remote TTS config: ${e.message}`);
+      Object.assign(providers, config);
+    } catch (e: any) {
+      console.warn(`Failed to fetch remote TTS config: ${e?.message || e}`);
     }
 
-    setTtsProviders({ ...providers });
+    setTtsProviders(providers);
   };
 
   const refreshTtsConfig = async () => {
@@ -173,8 +208,11 @@ export const AISettingsProvider = ({
 
   useEffect(() => {
     refreshGptProviders();
+  }, [channels]);
+
+  useEffect(() => {
     refreshTtsProviders();
-  }, [openai, gptEngine]);
+  }, []);
 
   useEffect(() => {
     if (db.state !== "connected") return;
@@ -200,21 +238,43 @@ export const AISettingsProvider = ({
       setSttEngine(_sttEngine);
     }
 
-    const _openai = await EnjoyApp.userSettings.get(UserSettingKeyEnum.OPENAI);
-    if (_openai) {
-      setOpenai(Object.assign({ name: "openai" }, _openai));
+    // Channels: new storage plus migration from the legacy single `openai` key.
+    let _channels: Record<string, LlmChannelConfig> =
+      (await EnjoyApp.userSettings.get(UserSettingKeyEnum.AI_CHANNELS)) || {};
+    const legacyOpenai = await EnjoyApp.userSettings.get(
+      UserSettingKeyEnum.OPENAI
+    );
+    if (!_channels.openai && legacyOpenai) {
+      _channels = { ..._channels, openai: legacyOpenai };
+      await EnjoyApp.userSettings
+        .set(UserSettingKeyEnum.AI_CHANNELS, _channels)
+        .catch(() => {});
     }
+    setChannels(_channels);
 
-    const _gptEngine = await EnjoyApp.userSettings.get(
+    const savedGptEngine = await EnjoyApp.userSettings.get(
       UserSettingKeyEnum.GPT_ENGINE
     );
+    const _gptEngine = migrateGptEngine(savedGptEngine);
     if (_gptEngine) {
+      if (
+        !_gptEngine.models ||
+        typeof _gptEngine.models !== "object" ||
+        !_gptEngine.models.default
+      ) {
+        _gptEngine.models = { ...(_gptEngine.models || {}), default: "gpt-6.2-sol" };
+      }
+      if (JSON.stringify(_gptEngine) !== JSON.stringify(savedGptEngine)) {
+        await EnjoyApp.userSettings
+          .set(UserSettingKeyEnum.GPT_ENGINE, _gptEngine)
+          .catch(() => {});
+      }
       setGptEngine(_gptEngine);
-    } else if (_openai?.key) {
+    } else if (_channels.openai?.key) {
       const engine = {
         name: "openai",
         models: {
-          default: "gpt-4o",
+          default: "gpt-6.2-sol",
         },
       };
       EnjoyApp.userSettings
@@ -226,7 +286,7 @@ export const AISettingsProvider = ({
       const engine = {
         name: "enjoyai",
         models: {
-          default: "gpt-4o",
+          default: "gpt-6.2-sol",
         },
       };
       EnjoyApp.userSettings
@@ -240,10 +300,46 @@ export const AISettingsProvider = ({
     refreshTtsConfig();
   };
 
-  const handleSetOpenai = async (config: LlmProviderType) => {
-    await EnjoyApp.userSettings.set(UserSettingKeyEnum.OPENAI, config);
-    setOpenai(Object.assign({ name: "openai" }, config));
+  const handleSetChannel = async (
+    providerId: string,
+    config: LlmChannelConfig
+  ) => {
+    const next = {
+      ...channels,
+      [providerId]: {
+        ...(channels[providerId] || {}),
+        ...config,
+      },
+    };
+    setChannels(next);
+    await EnjoyApp.userSettings.set(UserSettingKeyEnum.AI_CHANNELS, next);
+    if (providerId === "openai") {
+      // Keep legacy key updated for TTS / backward compatibility.
+      await EnjoyApp.userSettings
+        .set(UserSettingKeyEnum.OPENAI, config)
+        .catch(() => {});
+    }
   };
+
+  const currentGptEngine: GptEngineSettingType = (() => {
+    const engine = gptEngine || {
+      name: "enjoyai",
+      models: { default: "gpt-6.2-sol" },
+    };
+    if (engine.name === "enjoyai") {
+      return {
+        ...engine,
+        key: user?.accessToken,
+        baseUrl: `${apiUrl}/api/ai`,
+      };
+    }
+    const channel = resolveChannelConfig(gptProviders, channels, engine.name);
+    return {
+      ...engine,
+      key: channel.key,
+      baseUrl: channel.baseUrl,
+    };
+  })();
 
   return (
     <AISettingsProviderContext.Provider
@@ -255,18 +351,13 @@ export const AISettingsProvider = ({
               setGptEngine(engine);
             });
         },
-        currentGptEngine:
-          gptEngine.name === "openai"
-            ? Object.assign(gptEngine, {
-                key: openai.key,
-                baseUrl: openai.baseUrl,
-              })
-            : Object.assign(gptEngine, {
-                key: user?.accessToken,
-                baseUrl: `${apiUrl}/api/ai`,
-              }),
+        currentGptEngine,
         openai,
-        setOpenai: (config: LlmProviderType) => handleSetOpenai(config),
+        setOpenai: (config: LlmProviderType) =>
+          handleSetChannel("openai", config),
+        channels,
+        setChannel: handleSetChannel,
+        getChannelConfig,
         echogardenSttConfig,
         setEchogardenSttConfig: (config: EchogardenSttConfigType) =>
           handleSetEchogardenSttConfig(config),

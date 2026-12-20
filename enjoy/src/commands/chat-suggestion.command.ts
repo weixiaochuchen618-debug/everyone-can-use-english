@@ -13,6 +13,7 @@ export const chatSuggestionCommand = async (
     modelName?: string;
     temperature?: number;
     baseUrl?: string;
+    reasoningEffort?: string;
   }
 ): Promise<{
   suggestions: {

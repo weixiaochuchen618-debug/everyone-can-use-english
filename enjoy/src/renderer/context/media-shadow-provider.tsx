@@ -1,4 +1,12 @@
-import { createContext, useEffect, useState, useContext, useMemo } from "react";
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useContext,
+  useMemo,
+} from "react";
 import { convertIpaToNormal, extractFrequencies } from "@/utils";
 import { AppSettingsProviderContext } from "@renderer/context";
 import {
@@ -26,8 +34,12 @@ import { useNavigate } from "react-router-dom";
 const ONE_MINUTE = 60;
 const TEN_MINUTES = 10 * ONE_MINUTE;
 
+export type PlayMode = "single" | "loop" | "all";
+
 type MediaShadowContextType = {
   layout: "compact" | "normal";
+  playMode: PlayMode;
+  setPlayMode: (mode: PlayMode) => void;
   onCancel: () => void;
   media: AudioType | VideoType;
   setMedia: (media: AudioType | VideoType) => void;
@@ -149,6 +161,15 @@ export const MediaShadowProvider = ({
   const [currentRecording, setCurrentRecording] = useState<RecordingType>(null);
   const [recordingType, setRecordingType] = useState<string>("segment");
   const [cancelingRecording, setCancelingRecording] = useState(false);
+  const [playMode, setPlayMode] = useState<PlayMode>("single");
+  // Snapshot of what the recording started from. Decided when the user hits
+  // record so that later playhead / segment changes cannot rewrite the
+  // reference text that the pronunciation assessment compares against.
+  const recordingContextRef = useRef<{
+    kind: "segment" | "transcription";
+    referenceId: number;
+    referenceText: string;
+  } | null>(null);
 
   const [transcriptionDraft, setTranscriptionDraft] =
     useState<TranscriptionType["result"]>();
@@ -163,14 +184,20 @@ export const MediaShadowProvider = ({
   } = useTranscriptions(media);
 
   const cancelRecording = () => {
+    recordingContextRef.current = null;
     setCancelingRecording(true);
   };
+
+  // "Play all" shows and records against the full-text recording bucket
+  // (referenceId -1), matching the "Read through" dialog. Single/loop modes
+  // stay scoped to the current segment.
+  const recordingsReferenceId = playMode === "all" ? -1 : currentSegmentIndex;
 
   const {
     recordings,
     fetchRecordings,
     loading: loadingRecordings,
-  } = useRecordings(media, currentSegmentIndex);
+  } = useRecordings(media, recordingsReferenceId);
 
   const {
     startRecording,
@@ -433,7 +460,54 @@ export const MediaShadowProvider = ({
     );
   };
 
+  const getFullReferenceText = () =>
+    ((transcription?.result?.timeline as TimelineEntry[]) || [])
+      .map((s: TimelineEntry) => s.text)
+      .join("\n");
+
+  /*
+   * Snapshot the reference text when recording starts.
+   * - play mode "all" (or the read-through dialog) → full text, referenceId -1
+   * - otherwise → selected segment only
+   */
+  const startRecordingWithContext = useCallback(() => {
+    if (!media) return;
+
+    const timeline =
+      (transcription?.result?.timeline as TimelineEntry[]) || [];
+    const useFullText = playMode === "all" || recordingType === "transcription";
+
+    if (useFullText) {
+      recordingContextRef.current = {
+        kind: "transcription",
+        referenceId: -1,
+        referenceText: timeline
+          .map((s: TimelineEntry) => s.text)
+          .join("\n"),
+      };
+    } else {
+      const segment = timeline[currentSegmentIndex];
+      recordingContextRef.current = {
+        kind: "segment",
+        referenceId: currentSegmentIndex,
+        referenceText: segment?.text || "",
+      };
+    }
+
+    startRecording();
+  }, [
+    media,
+    playMode,
+    recordingType,
+    transcription?.result,
+    currentSegmentIndex,
+    startRecording,
+  ]);
+
   const onRecorded = async (blob: Blob) => {
+    // Read and clear the snapshot taken when recording started.
+    const recordingContext = recordingContextRef.current;
+    recordingContextRef.current = null;
     if (cancelingRecording) {
       setCancelingRecording(false);
       return;
@@ -442,19 +516,29 @@ export const MediaShadowProvider = ({
     if (!media) return;
     if (!transcription?.result?.timeline) return;
 
-    let referenceId = -1;
-    let referenceText = transcription.result.timeline
-      .map((s: TimelineEntry) => s.text)
-      .join("\n");
+    let referenceId: number;
+    let referenceText: string;
 
-    if (recordingType === "segment") {
-      const currentSegment =
-        transcription?.result?.timeline?.[currentSegmentIndex];
-      if (!currentSegment) return;
-
-      referenceId = currentSegmentIndex;
-      referenceText = currentSegment.text;
+    if (recordingContext) {
+      referenceId = recordingContext.referenceId;
+      referenceText = recordingContext.referenceText;
+    } else {
+      // Fallback for any recording that did not go through the wrapper.
+      const useFullText =
+        recordingType === "transcription" || playMode === "all";
+      if (useFullText) {
+        referenceId = -1;
+        referenceText = getFullReferenceText();
+      } else {
+        const currentSegment =
+          transcription?.result?.timeline?.[currentSegmentIndex];
+        if (!currentSegment) return;
+        referenceId = currentSegmentIndex;
+        referenceText = currentSegment.text;
+      }
     }
+
+    if (!referenceText?.trim()) return;
 
     EnjoyApp.recordings
       .create({
@@ -703,18 +787,26 @@ export const MediaShadowProvider = ({
   useEffect(() => {
     if (!isRecording) return;
 
-    if (recordingType === "segment" && recordingTime >= ONE_MINUTE) {
+    const kind =
+      recordingContextRef.current?.kind ||
+      (playMode === "all" || recordingType === "transcription"
+        ? "transcription"
+        : "segment");
+
+    if (kind === "segment" && recordingTime >= ONE_MINUTE) {
       stopRecording();
     } else if (recordingTime >= TEN_MINUTES) {
       stopRecording();
     }
-  }, [recordingTime, recordingType]);
+  }, [recordingTime, recordingType, playMode, isRecording]);
 
   return (
     <>
       <MediaShadowProviderContext.Provider
         value={{
           layout,
+          playMode,
+          setPlayMode,
           onCancel: onCancel || (() => navigate(-1)),
           media,
           setMedia,
@@ -748,7 +840,7 @@ export const MediaShadowProvider = ({
           transcriptionDraft,
           setTranscriptionDraft,
           caption,
-          startRecording,
+          startRecording: startRecordingWithContext,
           stopRecording,
           cancelRecording,
           togglePauseResume,

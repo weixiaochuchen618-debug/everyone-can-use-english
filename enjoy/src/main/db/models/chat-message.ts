@@ -200,9 +200,12 @@ export class ChatMessage extends Model<ChatMessage> {
   ) {
     if (!mainWindow.win) return;
 
-    if (action !== "destroy") {
-      chatMessage = await ChatMessage.findByPk(chatMessage.id);
+    if (action === "create") {
+      chatMessage = (await ChatMessage.findByPk(chatMessage.id)) || chatMessage;
     }
+    // For updates, use the hook instance itself: the DB row may not be visible
+    // to a separate query until the surrounding transaction commits, which
+    // previously broadcast stale state (e.g. a completed reply stayed pending).
 
     mainWindow.win.webContents.send("db-on-transaction", {
       model: "ChatMessage",

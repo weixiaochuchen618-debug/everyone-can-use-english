@@ -13,91 +13,140 @@ import {
 } from "@langchain/core/prompts";
 import { type LLMResult } from "@langchain/core/outputs";
 import { v4 } from "uuid";
+import { t } from "i18next";
+import {
+  buildChatOpenAiOptions,
+  getModelInfo,
+  migrateModelId,
+} from "@renderer/lib/llm-providers";
+import {
+  computeHistoryTokenBudget,
+  trimMessagesByTokens,
+} from "@renderer/lib/context-window";
 import { useSpeech } from "./use-speech";
 
 export const useConversation = () => {
   const { EnjoyApp, user, apiUrl } = useContext(AppSettingsProviderContext);
-  const { openai } = useContext(AISettingsProviderContext);
+  const { gptProviders, getChannelConfig } = useContext(
+    AISettingsProviderContext
+  );
   const { tts } = useSpeech();
 
   const pickLlm = (conversation: ConversationType) => {
     const {
       baseUrl,
-      model,
       temperature,
       maxTokens,
       frequencyPenalty,
       presencePenalty,
       numberOfChoices,
+      reasoningEffort,
     } = conversation.configuration;
+    const engine = conversation.engine || "enjoyai";
+    const model = migrateModelId(
+      engine,
+      conversation.configuration.model || "gpt-6.2-sol"
+    );
+    const modelInfo = getModelInfo(gptProviders, engine, model);
+    const channel = getChannelConfig?.(engine) || {};
+    const resolvedBaseUrl =
+      baseUrl || channel.baseUrl || gptProviders?.[engine]?.baseUrl;
 
-    if (conversation.engine === "enjoyai") {
-      return new ChatOpenAI({
-        openAIApiKey: user.accessToken,
-        configuration: {
-          baseURL: `${apiUrl}/api/ai`,
-        },
-        maxRetries: 0,
-        modelName: model,
-        temperature,
-        maxTokens,
-        frequencyPenalty,
-        presencePenalty,
-        n: numberOfChoices,
-      });
-    } else if (conversation.engine === "openai") {
-      if (!openai) throw new Error("OpenAI API key is required");
+    if (engine === "enjoyai") {
+      if (!user?.accessToken) {
+        throw new Error(t("authorizationExpired"));
+      }
+      return new ChatOpenAI(
+        buildChatOpenAiOptions({
+          apiKey: user.accessToken,
+          baseUrl: `${apiUrl}/api/ai`,
+          model,
+          modelInfo,
+          temperature,
+          maxCompletionTokens: maxTokens,
+          frequencyPenalty,
+          presencePenalty,
+          numberOfChoices,
+          reasoningEffort,
+        })
+      );
+    }
 
-      return new ChatOpenAI({
-        openAIApiKey: openai.key,
-        configuration: {
-          baseURL: baseUrl || openai.baseUrl,
-        },
-        maxRetries: 0,
-        modelName: model,
-        temperature,
-        maxTokens,
-        frequencyPenalty,
-        presencePenalty,
-        n: numberOfChoices,
-      });
-    } else if (conversation.engine === "ollama") {
+    if (engine === "ollama") {
       return new ChatOllama({
-        baseUrl,
+        baseUrl:
+          baseUrl ||
+          channel.baseUrl ||
+          gptProviders?.ollama?.baseUrl ||
+          "http://localhost:11434",
         model,
-        temperature,
-        frequencyPenalty,
-        presencePenalty,
+        ...(modelInfo?.temperature !== false && typeof temperature === "number"
+          ? { temperature }
+          : {}),
         maxRetries: 2,
       });
     }
+
+    if (!channel.key) {
+      throw new Error(t("providerKeyRequired"));
+    }
+
+    return new ChatOpenAI(
+      buildChatOpenAiOptions({
+        apiKey: channel.key,
+        baseUrl: resolvedBaseUrl,
+        model,
+        modelInfo,
+        temperature,
+        maxCompletionTokens: maxTokens,
+        frequencyPenalty,
+        presencePenalty,
+        numberOfChoices,
+        reasoningEffort,
+      })
+    );
   };
 
-  const fetchChatHistory = async (conversation: ConversationType) => {
+  const fetchChatHistory = async (
+    conversation: ConversationType,
+    input?: string
+  ) => {
     const chatMessageHistory = new ChatMessageHistory();
-    let limit = conversation.configuration.historyBufferSize;
-    if (!limit || limit < 0) {
-      limit = 0;
-    }
-    const _messages: MessageType[] = await EnjoyApp.messages.findAll({
+    const { configuration } = conversation;
+    const engine = conversation.engine || "enjoyai";
+    const model = migrateModelId(
+      engine,
+      configuration.model || "gpt-6.2-sol"
+    );
+    const modelInfo = getModelInfo(gptProviders, engine, model);
+    const budget = computeHistoryTokenBudget({
+      modelInfo,
+      contextWindow: configuration.contextWindow,
+      maxOutputTokens: configuration.maxTokens,
+      fixedPrompt: configuration.roleDefinition,
+      input,
+    });
+    if (budget <= 0) return chatMessageHistory;
+
+    // Fetch a generous recent window first, then trim by token budget.
+    const candidates: MessageType[] = await EnjoyApp.messages.findAll({
       where: { conversationId: conversation.id },
       order: [["createdAt", "DESC"]],
-      limit,
+      limit: 500,
     });
+    const messages = trimMessagesByTokens(
+      [...candidates].reverse(),
+      (message) => message.content || "",
+      budget
+    );
 
-    _messages
-      .sort(
-        (a, b) =>
-          new Date(a.createdAt).getUTCMilliseconds() -
-          new Date(b.createdAt).getUTCMilliseconds()
-      )
-      .forEach((message) => {
-        if (message.role === "user") {
-          chatMessageHistory.addUserMessage(message.content);
-        } else if (message.role === "assistant") {
-          chatMessageHistory.addAIMessage(message.content);
-        }
-      });
+    messages.forEach((message) => {
+      if (message.role === "user") {
+        chatMessageHistory.addUserMessage(message.content);
+      } else if (message.role === "assistant") {
+        chatMessageHistory.addAIMessage(message.content);
+      }
+    });
 
     return chatMessageHistory;
   };
@@ -131,7 +180,7 @@ export const useConversation = () => {
     }
   ): Promise<Partial<MessageType>[]> => {
     const { conversation } = params;
-    const chatHistory = await fetchChatHistory(conversation);
+    const chatHistory = await fetchChatHistory(conversation, message.content);
     const memory = new BufferMemory({
       chatHistory,
       memoryKey: "history",

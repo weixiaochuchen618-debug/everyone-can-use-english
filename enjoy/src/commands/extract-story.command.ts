@@ -11,6 +11,7 @@ export const extractStoryCommand = async (
     modelName?: string;
     temperature?: number;
     baseUrl?: string;
+    reasoningEffort?: string;
   }
 ): Promise<{ words: string[]; idioms: string[] }> => {
   const schema = z.object({

@@ -34,7 +34,7 @@ export const ChatSettings = (props: { onFinish?: () => void }) => {
     <Tabs defaultValue="chat" className="mb-6">
       <TabsList className="w-full grid grid-cols-2 mb-4">
         <TabsTrigger value="chat">{t("models.chat.chatSettings")}</TabsTrigger>
-        <TabsTrigger value="members">
+        <TabsTrigger value="members" data-testid="chat-settings-members-tab">
           {t("models.chat.memberSettings")}
         </TabsTrigger>
       </TabsList>

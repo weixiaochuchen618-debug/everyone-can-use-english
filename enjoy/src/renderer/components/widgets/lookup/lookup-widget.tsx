@@ -138,7 +138,7 @@ export const LookupWidget = () => {
 
   function handleLookup(word: string) {
     setCurrent(word);
-    setHistory([...history, word]);
+    setHistory((prev) => [...prev, word]);
   }
 
   function handleViewFirst() {

@@ -9,20 +9,24 @@ export const jsonCommand = async (
     modelName?: string;
     temperature?: number;
     baseUrl?: string;
+    reasoningEffort?: string;
     schema: any;
   }
 ): Promise<any> => {
-  const { key, temperature = 0, baseUrl, schema } = options;
-  let { modelName = "gpt-4o" } = options;
+  const { key, temperature, baseUrl, schema, reasoningEffort } = options;
+  let { modelName = "gpt-6.2-sol" } = options;
 
   if (NOT_SUPPORT_JSON_FORMAT_MODELS.indexOf(modelName) > -1) {
-    modelName = "gpt-4o";
+    modelName = "gpt-6.2-sol";
   }
 
   const chatModel = new ChatOpenAI({
     openAIApiKey: key,
     modelName,
-    temperature,
+    ...(typeof temperature === "number" ? { temperature } : {}),
+    ...(reasoningEffort
+      ? { reasoningEffort: reasoningEffort as any }
+      : {}),
     modelKwargs: {
       response_format: {
         type: "json_object",

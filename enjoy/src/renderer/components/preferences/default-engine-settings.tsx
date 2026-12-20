@@ -16,24 +16,19 @@ import {
   FormLabel,
   FormMessage,
 } from "@renderer/components/ui";
-import {
-  AISettingsProviderContext,
-  AppSettingsProviderContext,
-} from "@renderer/context";
-import { useContext, useEffect, useState } from "react";
-import { GPT_PROVIDERS } from "@renderer/components";
+import { AISettingsProviderContext } from "@renderer/context";
+import { useContext, useState } from "react";
+import { GPT_PROVIDERS, getProviderModelIds } from "@renderer/components";
 
 export const DefaultEngineSettings = () => {
-  const { currentGptEngine, setGptEngine, openai } = useContext(
-    AISettingsProviderContext
-  );
-  const { webApi } = useContext(AppSettingsProviderContext);
-  const [providers, setProviders] = useState<any>(GPT_PROVIDERS);
+  const { currentGptEngine, setGptEngine, gptProviders, getChannelConfig } =
+    useContext(AISettingsProviderContext);
   const [editing, setEditing] = useState(false);
+  const providers = gptProviders || GPT_PROVIDERS;
 
   const gptEngineSchema = z
     .object({
-      name: z.enum(["enjoyai", "openai"]),
+      name: z.string().min(1),
       models: z.object({
         default: z.string(),
         lookup: z.string().optional(),
@@ -47,58 +42,61 @@ export const DefaultEngineSettings = () => {
   const form = useForm<z.infer<typeof gptEngineSchema>>({
     resolver: zodResolver(gptEngineSchema),
     values: {
-      name: currentGptEngine.name as "enjoyai" | "openai",
+      name: currentGptEngine.name,
       models: currentGptEngine.models || {},
     },
   });
 
-  const modelOptions = () => {
-    if (form.watch("name") === "openai") {
-      const customModels = openai?.models?.split(",")?.filter(Boolean);
+  const modelOptions = (providerId: string = form.watch("name")) => {
+    const channel = getChannelConfig?.(providerId);
+    return getProviderModelIds(providers, providerId, channel?.models);
+  };
 
-      return customModels?.length ? customModels : providers.openai.models;
-    } else {
-      return providers.enjoyai.models;
+  const handleEngineChange = (value: string) => {
+    const providerRequiresKey = providers[value]?.requiresKey !== false;
+    if (providerRequiresKey && !getChannelConfig?.(value)?.key) {
+      toast.warning(t("providerKeyRequired"));
+      return;
     }
+    form.setValue("name", value);
+    const options = modelOptions(value);
+    form.setValue("models.default", options[0] || "");
+    form.setValue("models.lookup", "");
+    form.setValue("models.translate", "");
+    form.setValue("models.analyze", "");
+    form.setValue("models.extractStory", "");
   };
 
   const onSubmit = async (data: z.infer<typeof gptEngineSchema>) => {
-    const { name, models } = data;
-
-    let options = [...providers[name].models];
-    if (name === "openai" && openai?.models) {
-      options = openai.models.split(",");
+    const { name } = data;
+    const options = modelOptions(name);
+    if (!options.length) {
+      toast.warning(t("providerKeyRequired"));
+      return;
     }
 
-    models.default ||= options[0];
-    Object.keys(models).forEach((key: keyof typeof models) => {
-      if (!options.includes(models[key])) {
-        if (key === "default") {
-          models[key] = options[0];
-        } else {
-          delete models[key];
-        }
+    const models: any = { ...data.models };
+    Object.keys(models).forEach((key) => {
+      if (models[key] && !options.includes(models[key])) {
+        delete models[key];
       }
     });
+    if (!models.default || !options.includes(models.default)) {
+      models.default = options[0];
+    }
 
-    setGptEngine(data as GptEngineSettingType);
+    setGptEngine({ name, models } as GptEngineSettingType);
     setEditing(false);
   };
 
-  useEffect(() => {
-    webApi
-      .config("gpt_providers")
-      .then((data) => {
-        setProviders(data);
-      })
-      .catch((error) => {
-        console.error(error);
-      });
-  }, []);
+  const provider = providers[form.watch("name")];
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)}>
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        data-testid="default-engine-settings"
+      >
         <div className="flex items-start justify-between py-4">
           <div className="">
             <div className="flex items-center mb-2">
@@ -117,30 +115,30 @@ export const DefaultEngineSettings = () => {
                       <Select
                         value={field.value}
                         disabled={!editing}
-                        onValueChange={(value) => {
-                          if (value === "openai" && !openai?.key) {
-                            toast.warning(t("openaiKeyRequired"));
-                          } else {
-                            field.onChange(value);
-                          }
-                        }}
+                        onValueChange={handleEngineChange}
                       >
-                        <SelectTrigger className="min-w-fit">
+                        <SelectTrigger
+                          className="min-w-fit"
+                          data-testid="ai-engine-select"
+                        >
                           <SelectValue
                             placeholder={t("defaultAiEngine")}
                           ></SelectValue>
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="enjoyai">EnjoyAI</SelectItem>
-                          <SelectItem value="openai">OpenAI</SelectItem>
+                          {Object.entries(providers).map(
+                            ([key, item]: [string, any]) => (
+                              <SelectItem key={key} value={key}>
+                                {item.name}
+                              </SelectItem>
+                            )
+                          )}
                         </SelectContent>
                       </Select>
                     </div>
                     <FormMessage />
                     <div className="text-xs text-muted-foreground">
-                      {form.watch("name") === "openai" && t("openAiEngineTips")}
-                      {form.watch("name") === "enjoyai" &&
-                        t("enjoyAiEngineTips")}
+                      {provider?.description}
                     </div>
                   </FormItem>
                 )}
@@ -159,7 +157,10 @@ export const DefaultEngineSettings = () => {
                         disabled={!editing}
                         onValueChange={field.onChange}
                       >
-                        <SelectTrigger className="min-w-fit">
+                        <SelectTrigger
+                          className="min-w-fit"
+                          data-testid="ai-default-model-select"
+                        >
                           <SelectValue
                             placeholder={t("defaultAiModel")}
                           ></SelectValue>
@@ -178,130 +179,47 @@ export const DefaultEngineSettings = () => {
               />
               {editing && (
                 <>
-                  <FormField
-                    control={form.control}
-                    name="models.lookup"
-                    render={({ field }) => (
-                      <FormItem>
-                        <div className="flex items-center space-x-2">
-                          <FormLabel className="min-w-max">
-                            {t("lookupAiModel")}:
-                          </FormLabel>
-                          <Select
-                            value={field.value}
-                            disabled={!editing}
-                            onValueChange={field.onChange}
-                          >
-                            <SelectTrigger className="min-w-fit">
-                              <SelectValue
-                                placeholder={t("leaveEmptyToUseDefault")}
-                              ></SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {modelOptions().map((model: string) => (
-                                <SelectItem key={model} value={model}>
-                                  {model}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="models.translate"
-                    render={({ field }) => (
-                      <FormItem>
-                        <div className="flex items-center space-x-2">
-                          <FormLabel className="min-w-max">
-                            {t("translateAiModel")}:
-                          </FormLabel>
-                          <Select
-                            value={field.value}
-                            disabled={!editing}
-                            onValueChange={field.onChange}
-                          >
-                            <SelectTrigger className="min-w-fit">
-                              <SelectValue
-                                placeholder={t("leaveEmptyToUseDefault")}
-                              ></SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {modelOptions().map((model: string) => (
-                                <SelectItem key={model} value={model}>
-                                  {model}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="models.analyze"
-                    render={({ field }) => (
-                      <FormItem>
-                        <div className="flex items-center space-x-2">
-                          <FormLabel className="min-w-max">
-                            {t("analyzeAiModel")}:
-                          </FormLabel>
-                          <Select
-                            value={field.value}
-                            disabled={!editing}
-                            onValueChange={field.onChange}
-                          >
-                            <SelectTrigger className="min-w-fit">
-                              <SelectValue
-                                placeholder={t("leaveEmptyToUseDefault")}
-                              ></SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {modelOptions().map((model: string) => (
-                                <SelectItem key={model} value={model}>
-                                  {model}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="models.extractStory"
-                    render={({ field }) => (
-                      <FormItem>
-                        <div className="flex items-center space-x-2">
-                          <FormLabel className="min-w-max">
-                            {t("extractStoryAiModel")}:
-                          </FormLabel>
-                          <Select
-                            value={field.value}
-                            disabled={!editing}
-                            onValueChange={field.onChange}
-                          >
-                            <SelectTrigger className="min-w-fit">
-                              <SelectValue
-                                placeholder={t("leaveEmptyToUseDefault")}
-                              ></SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {modelOptions().map((model: string) => (
-                                <SelectItem key={model} value={model}>
-                                  {model}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </FormItem>
-                    )}
-                  />
+                  {(
+                    [
+                      ["lookup", "lookupAiModel"],
+                      ["translate", "translateAiModel"],
+                      ["analyze", "analyzeAiModel"],
+                      ["extractStory", "extractStoryAiModel"],
+                    ] as const
+                  ).map(([modelKey, labelKey]) => (
+                    <FormField
+                      key={modelKey}
+                      control={form.control}
+                      name={`models.${modelKey}` as any}
+                      render={({ field }) => (
+                        <FormItem>
+                          <div className="flex items-center space-x-2">
+                            <FormLabel className="min-w-max">
+                              {t(labelKey)}:
+                            </FormLabel>
+                            <Select
+                              value={field.value}
+                              disabled={!editing}
+                              onValueChange={field.onChange}
+                            >
+                              <SelectTrigger className="min-w-fit">
+                                <SelectValue
+                                  placeholder={t("leaveEmptyToUseDefault")}
+                                ></SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                {modelOptions().map((model: string) => (
+                                  <SelectItem key={model} value={model}>
+                                    {model}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </FormItem>
+                      )}
+                    />
+                  ))}
                 </>
               )}
             </div>

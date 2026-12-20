@@ -29,13 +29,39 @@ export default () => {
   const [searchParams] = useSearchParams();
   const { addDblistener, removeDbListener } = useContext(DbProviderContext);
   const { EnjoyApp, webApi } = useContext(AppSettingsProviderContext);
-  const { currentGptEngine } = useContext(AISettingsProviderContext);
+  const { currentGptEngine, ttsConfig } = useContext(
+    AISettingsProviderContext
+  );
   const [conversations, dispatchConversations] = useReducer(
     conversationsReducer,
     []
   );
   const [creating, setCreating] = useState<boolean>(false);
   const [preset, setPreset] = useState<any>({});
+  const defaultTtsConfig = () => {
+    const engine = ttsConfig?.engine || "enjoyai";
+    return {
+      engine,
+      model:
+        ttsConfig?.model ||
+        (engine === "enjoyai" ? "openai/tts-1" : "tts-1"),
+      voice: ttsConfig?.voice || "alloy",
+      language: ttsConfig?.language,
+    };
+  };
+  const normalizeTts = (tts: any = {}) => {
+    const defaults = defaultTtsConfig();
+    const engine = ["enjoyai", "openai"].includes(tts.engine)
+      ? tts.engine
+      : defaults.engine;
+    return {
+      ...defaults,
+      ...tts,
+      engine,
+      model: tts.model || defaults.model,
+      voice: tts.voice || defaults.voice,
+    };
+  };
   const [config, setConfig] = useState<any>({
     gptPresets: GPT_PRESETS,
     customPreset: {},
@@ -45,12 +71,7 @@ export default () => {
       engine: currentGptEngine?.name,
       configuration: {
         type: "tts",
-        tts: {
-          engine: currentGptEngine?.name,
-          model:
-            currentGptEngine?.name === "enjoyai" ? "openai/tts-1" : "tts-1",
-          voice: "alloy",
-        },
+        tts: defaultTtsConfig(),
       },
     },
   });
@@ -140,10 +161,7 @@ export default () => {
         type: "gpt",
         engine: currentGptEngine.name,
         model: currentGptEngine.models.default,
-        tts: {
-          engine: currentGptEngine.name,
-          model: currentGptEngine.name === "enjoyai" ? "openai/tts-1" : "tts-1",
-        },
+        tts: normalizeTts(),
       },
     };
     let defaultTtsPreset = {
@@ -152,11 +170,7 @@ export default () => {
       engine: currentGptEngine.name,
       configuration: {
         type: "tts",
-        tts: {
-          engine: currentGptEngine.name,
-          model: currentGptEngine.name === "enjoyai" ? "openai/tts-1" : "tts-1",
-          voice: "alloy",
-        },
+        tts: normalizeTts(),
       },
     };
 
@@ -173,12 +187,14 @@ export default () => {
         defaultGpt.key = "custom";
         defaultGpt.name = t("custom");
         defaultGpt.configuration.model = currentGptEngine.models.default;
-        defaultGpt.configuration.tts.engine = currentGptEngine.name;
+        defaultGpt.configuration.tts = normalizeTts(
+          defaultGpt.configuration?.tts
+        );
 
         defaultGptPreset = defaultGpt;
       }
 
-      if (defaultTts.engine === currentGptEngine.name) {
+      if (defaultTts.engine === defaultTtsConfig().engine) {
         defaultTtsPreset = defaultTts;
       }
     } catch (error) {
@@ -191,12 +207,7 @@ export default () => {
         configuration: {
           ...preset.configuration,
           model: currentGptEngine.models.default,
-          tts: {
-            ...preset.configuration.tts,
-            engine: currentGptEngine.name,
-            model:
-              currentGptEngine.name === "enjoyai" ? "openai/tts-1" : "tts-1",
-          },
+          tts: normalizeTts(preset.configuration.tts),
         },
       })
     );
@@ -210,7 +221,7 @@ export default () => {
 
   useEffect(() => {
     preparePresets();
-  }, [currentGptEngine]);
+  }, [currentGptEngine, ttsConfig]);
 
   return (
     <div className="min-h-full px-4 py-6 lg:px-8 max-w-5xl mx-auto">

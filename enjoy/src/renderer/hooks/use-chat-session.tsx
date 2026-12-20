@@ -7,6 +7,7 @@ import {
 import { toast } from "@renderer/components/ui";
 import { chatMessagesReducer } from "@renderer/reducers";
 import { ChatOpenAI } from "@langchain/openai";
+import { ChatOllama } from "@langchain/ollama";
 import {
   ChatPromptTemplate,
   MessagesPlaceholder,
@@ -19,6 +20,15 @@ import dayjs from "@renderer/lib/dayjs";
 import Mustache from "mustache";
 import { t } from "i18next";
 import {
+  buildChatOpenAiOptions,
+  getModelInfo,
+  migrateModelId,
+} from "@renderer/lib/llm-providers";
+import {
+  computeHistoryTokenBudget,
+  trimMessagesByTokens,
+} from "@renderer/lib/context-window";
+import {
   ChatAgentTypeEnum,
   ChatMessageRoleEnum,
   ChatMessageStateEnum,
@@ -29,8 +39,8 @@ export const useChatSession = (chatId: string) => {
   const { EnjoyApp, user, apiUrl, learningLanguage } = useContext(
     AppSettingsProviderContext
   );
-  const { currentGptEngine, ttsConfig } = useContext(AISettingsProviderContext);
-  const { openai } = useContext(AISettingsProviderContext);
+  const { currentGptEngine, ttsConfig, gptProviders, getChannelConfig } =
+    useContext(AISettingsProviderContext);
   const { addDblistener, removeDbListener } = useContext(DbProviderContext);
   const [chatMessages, dispatchChatMessages] = useReducer(
     chatMessagesReducer,
@@ -171,10 +181,14 @@ export const useChatSession = (chatId: string) => {
     if (!pendingMessage) return;
 
     const llm = buildLlm(member);
-    const historyBufferSize = member.config.gpt.historyBufferSize || 10;
-    const messages = chatMessages
-      .filter((m) => m.state === ChatMessageStateEnum.COMPLETED)
-      .slice(-historyBufferSize);
+    const completedMessages = chatMessages.filter(
+      (m) => m.state === ChatMessageStateEnum.COMPLETED
+    );
+    const messages = trimMessagesByTokens(
+      completedMessages,
+      (m) => m.content || "",
+      resolveMemberHistoryBudget(member, pendingMessage.content)
+    );
     const chatHistory = new ChatMessageHistory();
     messages.forEach((message) => {
       if (message.role === ChatMessageRoleEnum.USER) {
@@ -228,14 +242,22 @@ export const useChatSession = (chatId: string) => {
         m.state === ChatMessageStateEnum.PENDING
     );
 
-    const historyBufferSize = member.config.gpt.historyBufferSize || 10;
-    const history = chatMessages
-      .filter(
+    const groupInput = "Return your reply directly without any extra words.";
+    const historyMessages = trimMessagesByTokens(
+      chatMessages.filter(
         (m) =>
           m.role === ChatMessageRoleEnum.AGENT ||
           m.role === ChatMessageRoleEnum.USER
-      )
-      .slice(-historyBufferSize)
+      ),
+      (message) => {
+        if (message.role === ChatMessageRoleEnum.AGENT) {
+          return `${message.member?.agent?.name || ""}: ${message.content || ""}`;
+        }
+        return `${user?.name || ""}: ${message.content || ""}`;
+      },
+      resolveMemberHistoryBudget(member, groupInput, CHAT_GROUP_PROMPT_TEMPLATE)
+    );
+    const history = historyMessages
       .map((message) => {
         const timestamp = dayjs(message.createdAt).fromNow();
         switch (message.role) {
@@ -262,7 +284,7 @@ export const useChatSession = (chatId: string) => {
     const reply = await chain.invoke({
       name: member.agent.name,
       history,
-      input: "Return your reply directly without any extra words.",
+      input: groupInput,
     });
 
     // the reply may contain the member's name like "ChatAgent: xxx". We need to remove it.
@@ -310,53 +332,94 @@ export const useChatSession = (chatId: string) => {
   const buildLlm = (member: ChatMemberType) => {
     const {
       engine = "enjoyai",
-      model = "gpt-4o",
       temperature,
       maxCompletionTokens,
       frequencyPenalty,
       presencePenalty,
       numberOfChoices,
+      reasoningEffort,
     } = member.config.gpt;
+    const model = migrateModelId(
+      engine,
+      member.config.gpt.model || "gpt-6.2-sol"
+    );
+    const modelInfo = getModelInfo(gptProviders, engine, model);
 
     if (engine === "enjoyai") {
-      if (!user.accessToken) {
+      if (!user?.accessToken) {
         throw new Error(t("authorizationExpired"));
       }
 
-      return new ChatOpenAI({
-        openAIApiKey: user.accessToken,
-        configuration: {
-          baseURL: `${apiUrl}/api/ai`,
-        },
-        maxRetries: 0,
-        modelName: model,
-        temperature,
-        maxTokens: maxCompletionTokens,
-        frequencyPenalty,
-        presencePenalty,
-        n: numberOfChoices,
-      });
-    } else if (engine === "openai") {
-      if (!openai.key) {
-        throw new Error(t("openaiKeyRequired"));
-      }
-
-      return new ChatOpenAI({
-        openAIApiKey: openai.key,
-        configuration: {
-          baseURL: openai.baseUrl,
-        },
-        maxRetries: 0,
-        modelName: model,
-        temperature,
-        maxTokens: maxCompletionTokens,
-        frequencyPenalty,
-        presencePenalty,
-        n: numberOfChoices,
-      });
-    } else {
-      throw new Error(t("aiEngineNotSupported"));
+      return new ChatOpenAI(
+        buildChatOpenAiOptions({
+          apiKey: user.accessToken,
+          baseUrl: `${apiUrl}/api/ai`,
+          model,
+          modelInfo,
+          temperature,
+          maxCompletionTokens,
+          frequencyPenalty,
+          presencePenalty,
+          numberOfChoices,
+          reasoningEffort,
+        })
+      );
     }
+
+    if (engine === "ollama") {
+      const baseUrl =
+        getChannelConfig?.(engine)?.baseUrl ||
+        gptProviders?.ollama?.baseUrl ||
+        "http://localhost:11434";
+      return new ChatOllama({
+        baseUrl,
+        model,
+        ...(modelInfo?.temperature !== false && typeof temperature === "number"
+          ? { temperature }
+          : {}),
+        maxRetries: 2,
+      });
+    }
+
+    const channel = getChannelConfig?.(engine);
+    if (!channel?.key) {
+      throw new Error(t("providerKeyRequired"));
+    }
+
+    return new ChatOpenAI(
+      buildChatOpenAiOptions({
+        apiKey: channel.key,
+        baseUrl: channel.baseUrl || gptProviders?.[engine]?.baseUrl,
+        model,
+        modelInfo,
+        temperature,
+        maxCompletionTokens,
+        frequencyPenalty,
+        presencePenalty,
+        numberOfChoices,
+        reasoningEffort,
+      })
+    );
+  };
+
+  const resolveMemberHistoryBudget = (
+    member: ChatMemberType,
+    input = "",
+    extraSystemPrompt = ""
+  ) => {
+    const engine = member.config.gpt.engine || "enjoyai";
+    const model = migrateModelId(
+      engine,
+      member.config.gpt.model || "gpt-6.2-sol"
+    );
+    const modelInfo = getModelInfo(gptProviders, engine, model);
+    return computeHistoryTokenBudget({
+      modelInfo,
+      contextWindow: member.config.gpt.contextWindow,
+      maxOutputTokens: member.config.gpt.maxCompletionTokens,
+      fixedPrompt: buildSystemPrompt(member) + extraSystemPrompt,
+      input,
+    });
   };
 
   const buildSystemPrompt = (member: ChatMemberType) => {

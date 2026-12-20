@@ -40,7 +40,8 @@ import {
   DbProviderContext,
   AppSettingsProviderContext,
 } from "@renderer/context";
-import { LayoutGridIcon, LayoutListIcon } from "lucide-react";
+import { LayoutGridIcon, LayoutListIcon, SpeechIcon } from "lucide-react";
+import { Link } from "react-router-dom";
 import { audiosReducer } from "@renderer/reducers";
 import { useDebounce } from "@uidotdev/usehooks";
 import { LANGUAGES } from "@/constants";
@@ -230,6 +231,16 @@ export const AudiosComponent = () => {
             />
 
             <MediaAddButton type="Audio" />
+            <Button
+              variant="secondary"
+              asChild
+              data-testid="audios-pronunciation-assessments"
+            >
+              <Link to="/pronunciation_assessments">
+                <SpeechIcon className="w-4 h-4 mr-1" />
+                {t("sidebar.pronunciationAssessment")}
+              </Link>
+            </Button>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="secondary">{t("cleanUp")}</Button>

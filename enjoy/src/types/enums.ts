@@ -5,6 +5,7 @@ export enum UserSettingKeyEnum {
   LEARNING_LANGUAGE = "learning_language",
   WHISPER = "whisper",
   OPENAI = "openai",
+  AI_CHANNELS = "ai_channels",
   HOTKEYS = "hotkeys",
   GPT_ENGINE = "gpt_engine",
   STT_ENGINE = "stt_engine",

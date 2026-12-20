@@ -35,7 +35,6 @@ import {
   XIcon,
 } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 
 const INSTALL_URL = "https://1000h.org/enjoy-app/install.html";
 
@@ -51,7 +50,6 @@ export const TitleBar = () => {
     AppSettingsProviderContext
   );
   const { active, setActive } = useContext(CopilotProviderContext);
-  const navigate = useNavigate();
 
   const checkUpdate = () => {
     if (platform === "linux") {
@@ -189,12 +187,6 @@ export const TitleBar = () => {
                 <ExternalLinkIcon className="size-4" />
               </DropdownMenuItem>
             </DropdownMenuGroup>
-            <DropdownMenuItem
-              onClick={() => navigate("/community")}
-              className="flex justify-between space-x-4"
-            >
-              <span>{t("feedback")}</span>
-            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem disabled>
               <span className="text-xs text-muted-foreground">v{version}</span>

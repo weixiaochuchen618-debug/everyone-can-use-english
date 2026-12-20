@@ -45,6 +45,7 @@ export const MediaRecordings = () => {
     currentSegmentIndex,
     transcription,
     media,
+    playMode,
   } = useContext(MediaShadowProviderContext);
 
   const { EnjoyApp } = useContext(AppSettingsProviderContext);
@@ -145,8 +146,13 @@ export const MediaRecordings = () => {
   return (
     <div ref={containerRef} data-testid="media-recordings-result">
       <div className="flex items-center justify-between mb-2 px-4">
-        <div className="text-sm text-muted-foreground">
-          #{currentSegmentIndex + 1}/{transcription?.result?.timeline?.length}
+        <div
+          className="text-sm text-muted-foreground"
+          data-testid="media-recordings-scope"
+        >
+          {playMode === "all"
+            ? t("fullTextRecordings")
+            : `#${currentSegmentIndex + 1}/${transcription?.result?.timeline?.length}`}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -249,9 +255,14 @@ export const MediaRecordings = () => {
         <div
           className="text-center px-6 py-8 text-sm text-muted-foreground"
           dangerouslySetInnerHTML={{
-            __html: t("noRecordingForThisSegmentYet", {
-              key: currentHotkeys.StartOrStopRecording?.toUpperCase(),
-            }),
+            __html: t(
+              playMode === "all"
+                ? "noRecordingForFullTextYet"
+                : "noRecordingForThisSegmentYet",
+              {
+                key: currentHotkeys.StartOrStopRecording?.toUpperCase(),
+              }
+            ),
           }}
         ></div>
       )}

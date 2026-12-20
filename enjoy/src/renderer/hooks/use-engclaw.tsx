@@ -191,8 +191,8 @@ export const engclawErrorMessage = (err: any, zh: boolean): string => {
       "Local analysis timed out; retry or use Azure",
     ],
     AUDIO_TOO_LONG: [
-      "本地分析仅支持 60 秒以内的录音，请改用 Azure 评估",
-      "Local analysis supports recordings up to 60 seconds; use Azure instead",
+      "本地分析仅支持 5 分钟以内的录音，请改用 Azure 评估",
+      "Local analysis supports recordings up to 5 minutes; use Azure instead",
     ],
     AUDIO_TOO_SHORT: [
       "录音太短，无法进行本地分析",

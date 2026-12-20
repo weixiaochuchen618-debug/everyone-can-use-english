@@ -62,8 +62,8 @@ export const PronunciationEngineSettings = () => {
           </div>
           <div className="text-sm text-muted-foreground">
             {L(
-              "默认使用 Azure；启用后改用 Engclaw 本地引擎（离线，英语，最长 60 秒）。",
-              "Default: Azure. Enable to use the local Engclaw engine (offline, English, up to 60 s)."
+              "默认使用 Azure；启用后改用 Engclaw 本地引擎（离线，英语，最长 5 分钟）。",
+              "Default: Azure. Enable to use the local Engclaw engine (offline, English, up to 5 minutes)."
             )}
           </div>
         </div>

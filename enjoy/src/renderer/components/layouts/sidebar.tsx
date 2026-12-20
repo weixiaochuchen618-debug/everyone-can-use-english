@@ -21,11 +21,8 @@ import {
   NewspaperIcon,
   BookMarkedIcon,
   UserIcon,
-  BotIcon,
-  UsersRoundIcon,
   LucideIcon,
   NotebookPenIcon,
-  SpeechIcon,
   GraduationCapIcon,
   MessagesSquareIcon,
   PanelLeftOpenIcon,
@@ -131,15 +128,6 @@ export const Sidebar = (props: {
               isCollapsed={isCollapsed}
             />
 
-            <SidebarItem
-              href="/community"
-              label={t("sidebar.community")}
-              tooltip={t("sidebar.community")}
-              active={activeTab.startsWith("/community")}
-              Icon={UsersRoundIcon}
-              isCollapsed={isCollapsed}
-            />
-
             <Separator />
 
             <SidebarItem
@@ -170,26 +158,6 @@ export const Sidebar = (props: {
             />
 
             <Separator />
-
-            <SidebarItem
-              href="/conversations"
-              label={t("sidebar.aiAssistant")}
-              tooltip={t("sidebar.aiAssistant")}
-              active={activeTab.startsWith("/conversations")}
-              Icon={BotIcon}
-              testid="sidebar-conversations"
-              isCollapsed={isCollapsed}
-            />
-
-            <SidebarItem
-              href="/pronunciation_assessments"
-              label={t("sidebar.pronunciationAssessment")}
-              tooltip={t("sidebar.pronunciationAssessment")}
-              active={activeTab.startsWith("/pronunciation_assessments")}
-              Icon={SpeechIcon}
-              testid="sidebar-pronunciation-assessments"
-              isCollapsed={isCollapsed}
-            />
 
             <SidebarItem
               href="/notes"

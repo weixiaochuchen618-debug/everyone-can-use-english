@@ -66,10 +66,14 @@ type GptConfigType = {
   engine: string;
   model: string;
   temperature?: number;
+  reasoningEffort?: string;
   maxCompletionTokens?: number;
   frequencyPenalty?: number;
   presencePenalty?: number;
   numberOfChoices?: number;
+  /** Context window in tokens; omit to follow the model's native window. */
+  contextWindow?: number;
+  /** @deprecated Replaced by `contextWindow` (token based). */
   historyBufferSize?: number;
   [key: string]: any;
 };

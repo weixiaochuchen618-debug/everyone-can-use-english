@@ -98,11 +98,27 @@ export class Conversation extends Model<Conversation> {
       maxCompletionTokens: this.configuration.maxTokens,
       presencePenalty: this.configuration.presencePenalty,
       frequencyPenalty: this.configuration.frequencyPenalty,
-      historyBufferSize: this.configuration.historyBufferSize,
+      reasoningEffort: this.configuration.reasoningEffort,
+      contextWindow: this.configuration.contextWindow,
       numberOfChoices: this.configuration.numberOfChoices,
     };
 
-    if (!["openai", "enjoyai"].includes(this.engine)) {
+    if (
+      ![
+        "openai",
+        "enjoyai",
+        "deepseek",
+        "qwen",
+        "kimi",
+        "zhipu",
+        "minimax",
+        "doubao",
+        "xai",
+        "gemini",
+        "openrouter",
+        "ollama",
+      ].includes(this.engine)
+    ) {
       const defaultGptEngine = await UserSetting.get(
         UserSettingKeyEnum.GPT_ENGINE
       );

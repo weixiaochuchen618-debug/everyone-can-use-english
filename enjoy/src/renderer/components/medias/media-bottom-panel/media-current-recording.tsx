@@ -72,9 +72,12 @@ export const MediaCurrentRecording = () => {
     zoomRatio,
     editingRegion,
     currentSegment,
+    currentSegmentIndex,
     createSegment,
     currentTime: mediaCurrentTime,
     caption,
+    transcription,
+    playMode,
     toggleRegion,
   } = useContext(MediaShadowProviderContext);
   const { webApi, EnjoyApp } = useContext(AppSettingsProviderContext);
@@ -271,60 +274,103 @@ export const MediaCurrentRecording = () => {
   const playWord = useCallback(
     (word: string, index: number) => {
       if (!wavesurfer) return;
-      const timeline: TimelineEntry[] = caption?.timeline || [];
-      if (!timeline.length) return;
+
+      const segments: TimelineEntry[] =
+        (transcription?.result?.timeline as TimelineEntry[]) || [];
+      const currentTimeline: TimelineEntry[] = caption?.timeline || [];
+      if (!segments.length && !currentTimeline.length) return;
 
       const lower = (word || "").toLowerCase();
       const normalize = (value: string) =>
         (value || "")
           .toLowerCase()
           .replace(/[^a-z']/g, "");
-      let candidates = timeline.filter(
-        (w: TimelineEntry) => (w.text || "").toLowerCase() === lower
-      );
-      if (!candidates.length && normalize(word)) {
-        const key = normalize(word);
-        candidates = timeline.filter(
-          (w: TimelineEntry) => normalize(w.text) === key
-        );
-      }
-      if (!candidates.length) return;
+
+      // In "play all" mode the assessment covers the whole text, so words in
+      // any sentence can be played. Single/loop modes stay on the current
+      // sentence, as before.
+      const scopes =
+        playMode === "all"
+          ? segments.map((sentence, sentenceIndex) => ({
+              sentenceIndex,
+              timeline: (sentence.timeline as TimelineEntry[]) || [],
+            }))
+          : [{ sentenceIndex: currentSegmentIndex, timeline: currentTimeline }];
+
+      type WordHit = {
+        sentenceIndex: number;
+        timeline: TimelineEntry[];
+        entry: TimelineEntry;
+      };
+      const findHits = (byNormalized: boolean): WordHit[] => {
+        const hits: WordHit[] = [];
+        scopes.forEach(({ sentenceIndex, timeline }) => {
+          timeline.forEach((entry: TimelineEntry) => {
+            const text = entry.text || "";
+            const matched = byNormalized
+              ? normalize(word).length > 0 && normalize(text) === normalize(word)
+              : text.toLowerCase() === lower;
+            if (matched) hits.push({ sentenceIndex, timeline, entry });
+          });
+        });
+        return hits;
+      };
+
+      let hits = findHits(false);
+      if (!hits.length) hits = findHits(true);
+      if (!hits.length) return;
 
       const candidateIndex =
-        Number.isFinite(index) && index >= 0 && index < candidates.length
+        Number.isFinite(index) && index >= 0 && index < hits.length
           ? index
           : 0;
-      const target = candidates[candidateIndex];
-      const wordIndex = timeline.findIndex(
-        (w: TimelineEntry) => w.startTime === target.startTime
-      );
-      if (wordIndex < 0) return;
-
-      const start = target.startTime;
-      const end = target.endTime;
+      const hit = hits[candidateIndex];
+      const start = hit.entry.startTime;
+      const end = hit.entry.endTime;
       if (!(end > start)) return;
 
-      toggleRegion([wordIndex]);
-
-      // Play the created word region immediately. The old implementation waited
-      // 250ms and called playPause(), which would pause an already-playing
-      // player and race with region/seek updates, making the button feel dead.
-      const region = mediaRegions
-        ?.getRegions()
-        .find(
-          (r) =>
-            r.id === `word-region-${wordIndex}` ||
-            (r.id.startsWith("word-region") &&
-              Math.abs(r.start - start) < 0.001 &&
-              Math.abs(r.end - end) < 0.001)
+      if (hit.sentenceIndex === currentSegmentIndex) {
+        const wordIndex = hit.timeline.findIndex(
+          (w: TimelineEntry) => w.startTime === hit.entry.startTime
         );
-      if (region) {
-        region.play();
-      } else {
-        void wavesurfer.play(start, end);
+        if (wordIndex < 0) return;
+
+        toggleRegion([wordIndex]);
+
+        // Play the created word region immediately. The old implementation waited
+        // 250ms and called playPause(), which would pause an already-playing
+        // player and race with region/seek updates, making the button feel dead.
+        const region = mediaRegions
+          ?.getRegions()
+          .find(
+            (r) =>
+              r.id === `word-region-${wordIndex}` ||
+              (r.id.startsWith("word-region") &&
+                Math.abs(r.start - start) < 0.001 &&
+                Math.abs(r.end - end) < 0.001)
+          );
+        if (region) {
+          region.play();
+        } else {
+          void wavesurfer.play(start, end);
+        }
+        return;
       }
+
+      // Word belongs to another sentence of the full text: play it directly
+      // on the original audio without moving the selected segment.
+      wavesurfer.setScrollTime(start);
+      void wavesurfer.play(start, end);
     },
-    [caption?.timeline, toggleRegion, wavesurfer, mediaRegions]
+    [
+      caption?.timeline,
+      currentSegmentIndex,
+      mediaRegions,
+      playMode,
+      toggleRegion,
+      transcription?.result,
+      wavesurfer,
+    ]
   );
 
   const calContainerSize = () => {
@@ -636,9 +682,14 @@ export const MediaCurrentRecording = () => {
           <div
             className=""
             dangerouslySetInnerHTML={{
-              __html: t("noRecordingForThisSegmentYet", {
-                key: currentHotkeys.StartOrStopRecording?.toUpperCase(),
-              }),
+              __html: t(
+                playMode === "all"
+                  ? "noRecordingForFullTextYet"
+                  : "noRecordingForThisSegmentYet",
+                {
+                  key: currentHotkeys.StartOrStopRecording?.toUpperCase(),
+                }
+              ),
             }}
           ></div>
         </div>

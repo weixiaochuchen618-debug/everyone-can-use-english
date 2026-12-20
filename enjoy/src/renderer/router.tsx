@@ -16,7 +16,6 @@ import Document from "./pages/document";
 import Profile from "./pages/profile";
 import User from "./pages/user";
 import Home from "./pages/home";
-import Community from "./pages/community";
 import StoryPreview from "./pages/story-preview";
 import Notes from "./pages/notes";
 import PronunciationAssessmentsIndex from "./pages/pronunciation-assessments/index";
@@ -71,14 +70,6 @@ export default createHashRouter([
         element: (
           <ProtectedPage>
             <Chapter />
-          </ProtectedPage>
-        ),
-      },
-      {
-        path: "/community",
-        element: (
-          <ProtectedPage>
-            <Community />
           </ProtectedPage>
         ),
       },

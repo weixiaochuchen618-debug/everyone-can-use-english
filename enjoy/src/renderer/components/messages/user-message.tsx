@@ -38,7 +38,6 @@ import {
 } from "lucide-react";
 import { useCopyToClipboard } from "@uidotdev/usehooks";
 import { t } from "i18next";
-import { useNavigate } from "react-router-dom";
 import Markdown from "react-markdown";
 import { formatDateTime } from "@renderer/lib/utils";
 
@@ -53,7 +52,6 @@ export const UserMessageComponent = (props: {
   const { user, webApi } = useContext(AppSettingsProviderContext);
   const [_, copyToClipboard] = useCopyToClipboard();
   const [copied, setCopied] = useState<boolean>(false);
-  const navigate = useNavigate();
 
   const handleShare = async () => {
     if (message.role === "user") {
@@ -68,15 +66,6 @@ export const UserMessageComponent = (props: {
         .then(() => {
           toast.success(t("sharedSuccessfully"), {
             description: t("sharedPrompt"),
-            action: {
-              label: t("view"),
-              onClick: () => {
-                navigate("/community");
-              },
-            },
-            actionButtonStyle: {
-              backgroundColor: "var(--primary)",
-            },
           });
         })
         .catch((err) => {

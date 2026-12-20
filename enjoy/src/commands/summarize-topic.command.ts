@@ -10,6 +10,7 @@ export const summarizeTopicCommand = async (
     modelName?: string;
     temperature?: number;
     baseUrl?: string;
+    reasoningEffort?: string;
   }
 ): Promise<string> => {
   if (!text) throw new Error("Text is required");

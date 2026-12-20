@@ -1,4 +1,10 @@
 import { t } from "i18next";
+import { getModelInfo } from "@renderer/lib/llm-providers";
+import {
+  formatTokenCount,
+  getContextWindowOptions,
+  getModelContextWindow,
+} from "@renderer/lib/context-window";
 import { useForm } from "react-hook-form";
 import {
   FormField,
@@ -22,6 +28,25 @@ export const ConversationFormGPT = (props: {
   gptProviders: any;
 }) => {
   const { form, gptProviders, conversation } = props;
+  const engine = form.watch("engine") as string;
+  const model = form.watch("configuration.model") as string;
+  const provider = gptProviders?.[engine];
+  const modelInfo = getModelInfo(gptProviders, engine, model);
+  const contextWindowValue = form.watch("configuration.contextWindow") as
+    | number
+    | undefined;
+  const modelContextWindow = getModelContextWindow(modelInfo);
+  const contextWindowOptions = getContextWindowOptions(modelInfo);
+  const validContextWindow =
+    typeof contextWindowValue === "number" &&
+    contextWindowValue > 0 &&
+    contextWindowValue <= modelContextWindow
+      ? contextWindowValue
+      : undefined;
+  const customContextWindow =
+    validContextWindow && !contextWindowOptions.includes(validContextWindow)
+      ? validContextWindow
+      : undefined;
 
   return (
     <>
@@ -33,7 +58,24 @@ export const ConversationFormGPT = (props: {
             <FormLabel>{t("models.conversation.engine")}</FormLabel>
             <Select
               disabled={Boolean(conversation?.id)}
-              onValueChange={field.onChange}
+              onValueChange={(value) => {
+                field.onChange(value);
+                const models = gptProviders?.[value]?.models || [];
+                const nextModel = models[0] || "";
+                form.setValue("configuration.model", nextModel);
+                const configured = form.getValues(
+                  "configuration.contextWindow"
+                );
+                if (
+                  typeof configured === "number" &&
+                  configured >
+                    getModelContextWindow(
+                      getModelInfo(gptProviders, value, nextModel)
+                    )
+                ) {
+                  form.setValue("configuration.contextWindow", undefined);
+                }
+              }}
               value={field.value}
             >
               <FormControl>
@@ -63,7 +105,24 @@ export const ConversationFormGPT = (props: {
         render={({ field }) => (
           <FormItem>
             <FormLabel>{t("models.conversation.model")}</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value}>
+            <Select
+              onValueChange={(value) => {
+                field.onChange(value);
+                const configured = form.getValues(
+                  "configuration.contextWindow"
+                );
+                if (
+                  typeof configured === "number" &&
+                  configured >
+                    getModelContextWindow(
+                      getModelInfo(gptProviders, engine, value)
+                    )
+                ) {
+                  form.setValue("configuration.contextWindow", undefined);
+                }
+              }}
+              value={field.value}
+            >
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder={t("selectAiModel")} />
@@ -100,9 +159,8 @@ export const ConversationFormGPT = (props: {
         )}
       />
 
-      {gptProviders[form.watch("engine")]?.configurable.includes(
-        "temperature"
-      ) && (
+      {gptProviders[engine]?.configurable.includes("temperature") &&
+        modelInfo?.temperature !== false && (
         <FormField
           control={form.control}
           name="configuration.temperature"
@@ -130,9 +188,44 @@ export const ConversationFormGPT = (props: {
         />
       )}
 
-      {gptProviders[form.watch("engine")]?.configurable.includes(
-        "maxTokens"
-      ) && (
+      {gptProviders[engine]?.configurable.includes("reasoningEffort") &&
+        (modelInfo?.reasoningEfforts || []).length > 0 && (
+        <FormField
+          control={form.control}
+          name="configuration.reasoningEffort"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t("reasoningEffort")}</FormLabel>
+              <Select
+                value={field.value || "__default__"}
+                onValueChange={(value) =>
+                  field.onChange(value === "__default__" ? undefined : value)
+                }
+              >
+                <FormControl>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t("modelDefault")} />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  <SelectItem value="__default__">{t("modelDefault")}</SelectItem>
+                  {(modelInfo?.reasoningEfforts || []).map((effort: string) => (
+                    <SelectItem key={effort} value={effort}>
+                      {effort}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormDescription>
+                {t("reasoningEffortDescription")}
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
+
+      {gptProviders[engine]?.configurable.includes("maxTokens") && (
         <FormField
           control={form.control}
           name="configuration.maxTokens"
@@ -141,7 +234,7 @@ export const ConversationFormGPT = (props: {
               <FormLabel>{t("models.conversation.maxTokens")}</FormLabel>
               <Input
                 type="number"
-                min="0"
+                min="1"
                 value={field.value}
                 onChange={(event) => {
                   if (!event.target.value) return;
@@ -157,9 +250,8 @@ export const ConversationFormGPT = (props: {
         />
       )}
 
-      {gptProviders[form.watch("engine")]?.configurable.includes(
-        "presencePenalty"
-      ) && (
+      {gptProviders[engine]?.configurable.includes("presencePenalty") &&
+        modelInfo?.penalties !== false && (
         <FormField
           control={form.control}
           name="configuration.presencePenalty"
@@ -186,9 +278,8 @@ export const ConversationFormGPT = (props: {
         />
       )}
 
-      {gptProviders[form.watch("engine")]?.configurable.includes(
-        "frequencyPenalty"
-      ) && (
+      {gptProviders[engine]?.configurable.includes("frequencyPenalty") &&
+        modelInfo?.penalties !== false && (
         <FormField
           control={form.control}
           name="configuration.frequencyPenalty"
@@ -215,9 +306,8 @@ export const ConversationFormGPT = (props: {
         />
       )}
 
-      {gptProviders[form.watch("engine")]?.configurable.includes(
-        "numberOfChoices"
-      ) && (
+      {gptProviders[engine]?.configurable.includes("numberOfChoices") &&
+        modelInfo?.choices !== false && (
         <FormField
           control={form.control}
           name="configuration.numberOfChoices"
@@ -246,31 +336,55 @@ export const ConversationFormGPT = (props: {
 
       <FormField
         control={form.control}
-        name="configuration.historyBufferSize"
+        name="configuration.contextWindow"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>{t("models.conversation.historyBufferSize")}</FormLabel>
-            <Input
-              type="number"
-              min="0"
-              step="1"
-              max="100"
-              value={field.value}
-              onChange={(event) => {
+            <FormLabel>{t("models.conversation.contextWindow")}</FormLabel>
+            <Select
+              value={
+                validContextWindow ? String(validContextWindow) : "__default__"
+              }
+              onValueChange={(value) =>
                 field.onChange(
-                  event.target.value ? parseInt(event.target.value) : 0
-                );
-              }}
-            />
+                  value === "__default__" ? undefined : Number(value)
+                )
+              }
+            >
+              <FormControl>
+                <SelectTrigger data-testid="conversation-context-window-select">
+                  <SelectValue />
+                </SelectTrigger>
+              </FormControl>
+              <SelectContent>
+                <SelectItem value="__default__">
+                  {t("models.conversation.contextWindowModelDefault", {
+                    value: formatTokenCount(modelContextWindow),
+                  })}
+                </SelectItem>
+                {contextWindowOptions.map((value) => (
+                  <SelectItem key={value} value={String(value)}>
+                    {formatTokenCount(value)} tokens
+                  </SelectItem>
+                ))}
+                {customContextWindow && (
+                  <SelectItem
+                    key="custom"
+                    value={String(customContextWindow)}
+                  >
+                    {formatTokenCount(customContextWindow)} tokens
+                  </SelectItem>
+                )}
+              </SelectContent>
+            </Select>
             <FormDescription>
-              {t("models.conversation.historyBufferSizeDescription")}
+              {t("models.conversation.contextWindowDescription")}
             </FormDescription>
             <FormMessage />
           </FormItem>
         )}
       />
 
-      {gptProviders[form.watch("engine")]?.configurable.includes("baseUrl") && (
+      {gptProviders[engine]?.configurable.includes("baseUrl") && (
         <FormField
           control={form.control}
           name="configuration.baseUrl"

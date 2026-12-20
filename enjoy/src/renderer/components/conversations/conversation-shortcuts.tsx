@@ -136,8 +136,18 @@ export const ConversationShortcuts = (props: {
       <ScrollArea>
         {conversations.filter((c) => !excludedIds.includes(c.id)).length ===
           0 && (
-          <div className="text-center text-sm text-muted-foreground py-4">
-            {t("noConversationsYet")}
+          <div className="text-center text-sm text-muted-foreground py-4 space-y-3">
+            <div>{t("noConversationsYet")}</div>
+            <DialogClose asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="conversation-shortcuts-manage"
+                onClick={() => navigate("/conversations")}
+              >
+                {t("manageAiAssistant")}
+              </Button>
+            </DialogClose>
           </div>
         )}
 

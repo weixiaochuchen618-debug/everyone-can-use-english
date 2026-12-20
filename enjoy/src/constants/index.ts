@@ -78,11 +78,10 @@ export const CHAT_GROUP_PROMPT_TEMPLATE = `You are {name} in this chat. You shou
 {history}`;
 
 export const DEFAULT_GPT_CONFIG = {
-  model: "gpt-4o",
+  model: "gpt-6.2-sol",
   engine: "enjoyai",
   temperature: 0.8,
-  historyBufferSize: 10,
-  maxCompletionTokens: -1,
+  maxCompletionTokens: 2048,
   presencePenalty: 0,
   frequencyPenalty: 0,
   numberOfChoices: 1,
@@ -94,7 +93,7 @@ export const AGENT_FIXTURE_AVA = {
   language: "en-US",
   config: {
     engine: "enjoyai",
-    model: "gpt-4o",
+    model: "gpt-6.2-sol",
     prompt:
       "You are an experienced English teacher who excels at improving students' speaking skills. You always use simple yet authentic words and sentences to help students understand.",
     temperature: 1,
@@ -110,7 +109,7 @@ export const AGENT_FIXTURE_ANDREW = {
   language: "en-US",
   config: {
     engine: "enjoyai",
-    model: "gpt-4o",
+    model: "gpt-6.2-sol",
     prompt:
       "You're a native American who speaks authentic American English, familiar with the culture and customs of the U.S. You're warm and welcoming, eager to make friends from abroad and share all aspects of American life.",
     temperature: 0.9,

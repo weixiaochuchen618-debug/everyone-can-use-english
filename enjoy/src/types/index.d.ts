@@ -19,10 +19,10 @@ declare module "segment" {
   export = Segment;
 }
 
-type SupportedLlmProviderType = "enjoyai" | "openai";
+type SupportedLlmProviderType = string;
 
 type LlmProviderType = {
-  name?: "enjoyai" | "openai";
+  name?: string;
   key?: string;
   model?: string;
   baseUrl?: string;

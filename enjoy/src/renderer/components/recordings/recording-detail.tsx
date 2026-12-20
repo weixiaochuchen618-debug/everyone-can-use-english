@@ -25,6 +25,10 @@ import { useTranslation } from "react-i18next";
 import { LoaderIcon, XIcon, RefreshCwIcon, PlayIcon } from "lucide-react";
 import { EngclawAssessmentResult } from "./engclaw-assessment-result";
 
+// Keep in sync with MAX_LOCAL_DURATION_MS in main/engclaw/manager.ts.
+// Full-text read-through recordings are usually longer than one sentence.
+const MAX_LOCAL_DURATION_MS = 5 * 60_000;
+
 export const RecordingDetail = (props: {
   recording: RecordingType;
   pronunciationAssessment?: PronunciationAssessmentType;
@@ -153,11 +157,11 @@ export const RecordingDetail = (props: {
   const startLocalAnalyze = async () => {
     if (localAnalyzing) return;
     const duration = recording.duration || 0;
-    if (duration > 60_000) {
+    if (duration > MAX_LOCAL_DURATION_MS) {
       toast.error(
         L(
-          "本地分析仅支持 60 秒以内录音，请改用 Azure 评估",
-          "Local analysis supports recordings up to 60 seconds; use Azure instead"
+          "本地分析仅支持 5 分钟以内录音，请改用 Azure 评估",
+          "Local analysis supports recordings up to 5 minutes; use Azure instead"
         )
       );
       return;

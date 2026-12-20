@@ -9,6 +9,7 @@ export const ipaCommand = async (
     modelName?: string;
     temperature?: number;
     baseUrl?: string;
+    reasoningEffort?: string;
   }
 ): Promise<{ words?: { word?: string; ipa?: string }[] }> => {
   if (!text) throw new Error("Text is required");

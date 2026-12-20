@@ -16,6 +16,7 @@ export const lookupCommand = async (
     modelName?: string;
     temperature?: number;
     baseUrl?: string;
+    reasoningEffort?: string;
   }
 ): Promise<{
   id?: string;

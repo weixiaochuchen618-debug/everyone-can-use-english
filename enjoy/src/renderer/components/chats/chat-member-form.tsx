@@ -28,7 +28,13 @@ import {
 } from "@renderer/components/ui";
 import { t } from "i18next";
 import { useContext } from "react";
-import { AppSettingsProviderContext } from "@renderer/context";
+import {
+  AISettingsProviderContext,
+  AppSettingsProviderContext,
+} from "@renderer/context";
+import { getModelInfo, migrateModelId } from "@renderer/lib/llm-providers";
+import { getModelContextWindow } from "@renderer/lib/context-window";
+import { DEFAULT_GPT_CONFIG } from "@/constants";
 import Mustache from "mustache";
 import { GPTForm, TTSForm } from "@renderer/components";
 
@@ -40,6 +46,30 @@ export const ChatMemberForm = (props: {
 }) => {
   const { member, onFinish, chat, onDelete } = props;
   const { EnjoyApp } = useContext(AppSettingsProviderContext);
+  const { gptProviders } = useContext(AISettingsProviderContext);
+  const memberGpt = (member?.config as any)?.gpt || {};
+  const normalizedEngine = memberGpt.engine || DEFAULT_GPT_CONFIG.engine;
+  const normalizedModel = migrateModelId(
+    normalizedEngine,
+    memberGpt.model || DEFAULT_GPT_CONFIG.model
+  );
+  const normalizedModelInfo = getModelInfo(
+    gptProviders,
+    normalizedEngine,
+    normalizedModel
+  );
+  const maxWindow = getModelContextWindow(normalizedModelInfo);
+  const normalizedContextWindow =
+    typeof memberGpt.contextWindow === "number" &&
+    memberGpt.contextWindow >= 1024 &&
+    memberGpt.contextWindow <= maxWindow
+      ? memberGpt.contextWindow
+      : undefined;
+  const normalizedMaxTokens =
+    typeof memberGpt.maxCompletionTokens === "number" &&
+    memberGpt.maxCompletionTokens > 0
+      ? memberGpt.maxCompletionTokens
+      : DEFAULT_GPT_CONFIG.maxCompletionTokens;
 
   const buildFullPrompt = (prompt: string) => {
     return Mustache.render(
@@ -67,11 +97,12 @@ export const ChatMemberForm = (props: {
         engine: z.string(),
         model: z.string(),
         temperature: z.number(),
+        reasoningEffort: z.string().optional(),
         maxCompletionTokens: z.number().optional(),
         frequencyPenalty: z.number().optional(),
         presencePenalty: z.number().optional(),
         numberOfChoices: z.number().optional(),
-        historyBufferSize: z.number().optional(),
+        contextWindow: z.number().min(1024).optional(),
       }),
       tts: z.object({
         engine: z.string(),
@@ -87,7 +118,17 @@ export const ChatMemberForm = (props: {
     values: {
       chatId: chat.id,
       ...member,
-    },
+      config: {
+        ...((member?.config as any) || {}),
+        gpt: {
+          ...memberGpt,
+          engine: normalizedEngine,
+          model: normalizedModel,
+          maxCompletionTokens: normalizedMaxTokens,
+          contextWindow: normalizedContextWindow,
+        },
+      },
+    } as any,
   });
 
   const onSubmit = form.handleSubmit(

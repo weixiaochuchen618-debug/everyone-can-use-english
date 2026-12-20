@@ -24,6 +24,13 @@ All vocabulary cards and review logs are stored locally in each user's SQLite da
 data and no cloud sync are used. Downloaded dictionaries, audio files and user data are
 never bundled in this repository.
 
+## Update highlights (2026-12-20)
+
+- Playback-mode driven recording & assessment: Play Single/Loop records and assesses only the selected sentence; Play All rewinds to the first sentence, records the full text and assesses against the complete transcription. Full-text recordings are listed under "Full text" in My Recordings.
+- Local dictionary lookup audio race fix and `enjoy://` HTTP Range support (fixes seeking for "my pronunciation").
+- Community section removed, sidebar/entry cleanup and "Go to AI Assistant" empty-conversation shortcut.
+- Versioned AI provider/model catalog with capability-gated parameters, reasoning effort and context-window (tokens) settings.
+
 ## Repository layout (changed/added files)
 
 - `enjoy/src/shared/vocabulary/` — shared pure functions: normalization, masking, SRS,
@@ -45,16 +52,16 @@ never bundled in this repository.
 
 ## Current release baseline
 
-- Version: `0.7.9-engclaw-vocab.20261216`
+- Version: `0.7.9-engclaw-vocab.20261220` (previous frozen baseline: `0.7.9-engclaw-vocab.20261216`)
 - Source baseline: upstream `v0.7.9` plus this fork's changes.
-- Accepted test results (packaged build and installed Windows build):
-  - shared unit tests: 7/7
-  - migration gate (two SQLite fixture copies): 90/90
-  - API / transactions / idempotency: 118/118
-  - offline vocabulary E2E: 75/75
-  - media caption panel E2E: 6/6
-  - review-card click-to-lookup E2E: 11/11
-  - Engclaw regression (installed): 7/7
+- Latest update (2026-12-20):
+  - Playback-mode driven recording & assessment (single sentence vs full text), 5-minute local assessment limit, full-text recordings bucket.
+  - `enjoy://` Range support and dictionary lookup popup audio race fix.
+  - Community removed / navigation streamlined; AI channel + model catalog, reasoning effort and context window (tokens); chat notification race fix.
+- Accepted results:
+  - 2026-12-20: play-mode recording & full-text assessment E2E 14/14 packaged / 14/14 installed.
+  - 2026-12-19 rounds: dictionary audio 19/19, Range regression 21/21, no-community/navigation 23/23, AI channels 32/32, context window 27/27.
+  - 2026-12-16 vocabulary baseline: unit 7/7, migration 90/90, API 118/118, offline vocabulary E2E 75/75, media panel 6/6, review-card lookup 11/11, Engclaw regression 7/7.
 
 ## Build / run
 

@@ -14,12 +14,37 @@ import {
   chatSuggestionCommand,
 } from "@commands";
 import { md5 as md5Hash } from "js-md5";
+import { getModelInfo, migrateModelId } from "@renderer/lib/llm-providers";
 
 export const useAiCommand = () => {
   const { EnjoyApp, webApi, nativeLanguage, learningLanguage } = useContext(
     AppSettingsProviderContext
   );
-  const { currentGptEngine } = useContext(AISettingsProviderContext);
+  const { currentGptEngine, gptProviders } = useContext(
+    AISettingsProviderContext
+  );
+
+  const commandOptions = (modelName?: string) => {
+    const model = migrateModelId(
+      currentGptEngine.name,
+      modelName || currentGptEngine.models.default
+    );
+    const modelInfo = getModelInfo(gptProviders, currentGptEngine.name, model);
+    const reasoningEfforts = modelInfo?.reasoningEfforts || [];
+    return {
+      key: currentGptEngine.key,
+      modelName: model,
+      baseUrl: currentGptEngine.baseUrl,
+      ...(modelInfo?.temperature === false ? {} : { temperature: 0 }),
+      ...(reasoningEfforts.length
+        ? {
+            reasoningEffort: reasoningEfforts.includes("low")
+              ? "low"
+              : reasoningEfforts[0],
+          }
+        : {}),
+    };
+  };
 
   const lookupWord = async (params: {
     word: string;
@@ -57,11 +82,7 @@ export const useAiCommand = () => {
         nativeLanguage,
         learningLanguage,
       },
-      {
-        key: currentGptEngine.key,
-        modelName,
-        baseUrl: currentGptEngine.baseUrl,
-      }
+      commandOptions(modelName)
     );
 
     webApi.updateLookup(lookup.id, {
@@ -82,12 +103,13 @@ export const useAiCommand = () => {
   };
 
   const extractStory = async (story: StoryType) => {
-    const res = await extractStoryCommand(story.content, learningLanguage, {
-      key: currentGptEngine.key,
-      modelName:
-        currentGptEngine.models.extractStory || currentGptEngine.models.default,
-      baseUrl: currentGptEngine.baseUrl,
-    });
+    const res = await extractStoryCommand(
+      story.content,
+      learningLanguage,
+      commandOptions(
+        currentGptEngine.models.extractStory || currentGptEngine.models.default
+      )
+    );
     const { words = [], idioms = [] } = res;
 
     return webApi.extractVocabularyFromStory(story.id, {
@@ -102,7 +124,6 @@ export const useAiCommand = () => {
   ): Promise<string> => {
     let translatedContent = "";
     const md5 = md5Hash(text.trim());
-    const engine = currentGptEngine.key;
     const modelName =
       currentGptEngine.models.translate || currentGptEngine.models.default;
 
@@ -121,11 +142,11 @@ export const useAiCommand = () => {
     }
 
     if (!translatedContent) {
-      translatedContent = await translateCommand(text, nativeLanguage, {
-        key: engine,
-        modelName,
-        baseUrl: currentGptEngine.baseUrl,
-      });
+      translatedContent = await translateCommand(
+        text,
+        nativeLanguage,
+        commandOptions(modelName)
+      );
 
       webApi.createTranslation({
         md5,
@@ -151,12 +172,9 @@ export const useAiCommand = () => {
         learningLanguage,
         nativeLanguage,
       },
-      {
-        key: currentGptEngine.key,
-        modelName:
-          currentGptEngine.models.analyze || currentGptEngine.models.default,
-        baseUrl: currentGptEngine.baseUrl,
-      }
+      commandOptions(
+        currentGptEngine.models.analyze || currentGptEngine.models.default
+      )
     );
 
     if (cacheKey) {
@@ -166,19 +184,18 @@ export const useAiCommand = () => {
   };
 
   const punctuateText = async (text: string) => {
-    return punctuateCommand(text, {
-      key: currentGptEngine.key,
-      modelName: currentGptEngine.models.default,
-      baseUrl: currentGptEngine.baseUrl,
-    });
+    return punctuateCommand(
+      text,
+      commandOptions(currentGptEngine.models.default)
+    );
   };
 
   const summarizeTopic = async (text: string) => {
-    return summarizeTopicCommand(text, learningLanguage, {
-      key: currentGptEngine.key,
-      modelName: currentGptEngine.models.default,
-      baseUrl: currentGptEngine.baseUrl,
-    });
+    return summarizeTopicCommand(
+      text,
+      learningLanguage,
+      commandOptions(currentGptEngine.models.default)
+    );
   };
 
   const refine = async (
@@ -197,11 +214,7 @@ export const useAiCommand = () => {
         nativeLanguage: options.nativeLanguage || nativeLanguage,
         context,
       },
-      {
-        key: currentGptEngine.key,
-        modelName: currentGptEngine.models.default,
-        baseUrl: currentGptEngine.baseUrl,
-      }
+      commandOptions(currentGptEngine.models.default)
     );
   };
 
@@ -219,11 +232,7 @@ export const useAiCommand = () => {
         learningLanguage: options?.learningLanguage || learningLanguage,
         nativeLanguage: options?.nativeLanguage || nativeLanguage,
       },
-      {
-        key: currentGptEngine.key,
-        modelName: currentGptEngine.models.default,
-        baseUrl: currentGptEngine.baseUrl,
-      }
+      commandOptions(currentGptEngine.models.default)
     );
 
     if (options.cacheKey) {

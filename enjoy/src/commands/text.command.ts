@@ -7,16 +7,20 @@ export const textCommand = async (
     modelName?: string;
     temperature?: number;
     baseUrl?: string;
+    reasoningEffort?: string;
     systemPrompt?: string;
   }
 ): Promise<string> => {
-  const { key, temperature = 0, baseUrl } = options;
-  let { modelName = "gpt-4o" } = options;
+  const { key, temperature, baseUrl, reasoningEffort } = options;
+  let { modelName = "gpt-6.2-sol" } = options;
 
   const chatModel = new ChatOpenAI({
     openAIApiKey: key,
     modelName,
-    temperature,
+    ...(typeof temperature === "number" ? { temperature } : {}),
+    ...(reasoningEffort
+      ? { reasoningEffort: reasoningEffort as any }
+      : {}),
     configuration: {
       baseURL: baseUrl,
     },

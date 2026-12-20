@@ -58,7 +58,12 @@ export const ChatHeader = (props: {
       </div>
       <Dialog open={displayChatForm} onOpenChange={setDisplayChatForm}>
         <DialogTrigger asChild>
-          <Button variant="ghost" size="icon" className="absolute right-4">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute right-4"
+            data-testid="chat-settings-button"
+          >
             <SettingsIcon className="size-4" />
           </Button>
         </DialogTrigger>

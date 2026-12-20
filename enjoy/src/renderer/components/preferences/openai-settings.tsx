@@ -12,13 +12,26 @@ import {
   Input,
   toast,
   FormDescription,
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
 } from "@renderer/components/ui";
 import { AISettingsProviderContext } from "@renderer/context";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 
 export const OpenaiSettings = () => {
-  const { openai, setOpenai } = useContext(AISettingsProviderContext);
+  const { gptProviders, channels, setChannel, getChannelConfig } = useContext(
+    AISettingsProviderContext
+  );
   const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState("openai");
+
+  const provider = gptProviders?.[selected];
+  const providers = Object.entries(gptProviders || {}).filter(
+    ([id]) => id !== "enjoyai"
+  );
 
   const openAiConfigSchema = z.object({
     key: z.string().optional(),
@@ -28,28 +41,78 @@ export const OpenaiSettings = () => {
 
   const form = useForm<z.infer<typeof openAiConfigSchema>>({
     resolver: zodResolver(openAiConfigSchema),
-    values: {
-      key: openai?.key,
-      baseUrl: openai?.baseUrl,
-      models: openai?.models,
+    defaultValues: {
+      key: "",
+      baseUrl: "",
+      models: "",
     },
   });
 
-  const onSubmit = async (data: z.infer<typeof openAiConfigSchema>) => {
-    setOpenai({
-      ...data,
+  useEffect(() => {
+    const channel = getChannelConfig?.(selected) || {};
+    form.reset({
+      key: channel.key || "",
+      baseUrl: channels?.[selected]?.baseUrl || "",
+      models: channel.models || "",
     });
     setEditing(false);
-    toast.success(t("openaiConfigSaved"));
+  }, [selected, channels]);
+
+  useEffect(() => {
+    if (gptProviders?.openai && !gptProviders[selected]) {
+      setSelected("openai");
+    }
+  }, [gptProviders]);
+
+  const onSubmit = async (data: z.infer<typeof openAiConfigSchema>) => {
+    if (!setChannel) return;
+    await setChannel(selected, {
+      ...(channels?.[selected] || {}),
+      key: data.key || "",
+      baseUrl: data.baseUrl || "",
+      models: data.models || "",
+    });
+    setEditing(false);
+    toast.success(t("aiChannelSaved"));
   };
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)}>
+      <form onSubmit={form.handleSubmit(onSubmit)} data-testid="ai-channel-settings">
         <div className="flex items-start justify-between py-4">
-          <div className="">
-            <div className="mb-2">Open AI</div>
+          <div className="flex-1 min-w-0 pr-4">
+            <div className="mb-2 font-medium">{t("aiChannels")}</div>
             <div className="text-sm text-muted-foreground space-y-3">
+              <FormItem>
+                <div className="flex items-center space-x-2">
+                  <FormLabel className="min-w-max">
+                    {t("aiChannel")}:
+                  </FormLabel>
+                  <Select
+                    disabled={editing}
+                    value={selected}
+                    onValueChange={setSelected}
+                  >
+                    <SelectTrigger
+                      className="min-w-fit"
+                      data-testid="ai-channel-select"
+                    >
+                      <SelectValue placeholder={t("selectAiChannel")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {providers.map(([id, item]: [string, any]) => (
+                        <SelectItem key={id} value={id}>
+                          {item.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {provider?.description && (
+                  <FormDescription>{provider.description}</FormDescription>
+                )}
+              </FormItem>
+
               <FormField
                 control={form.control}
                 name="key"
@@ -60,7 +123,11 @@ export const OpenaiSettings = () => {
                       <Input
                         disabled={!editing}
                         type="password"
-                        placeholder=""
+                        placeholder={
+                          provider?.requiresKey === false
+                            ? t("optional")
+                            : ""
+                        }
                         value={field.value}
                         onChange={field.onChange}
                       />
@@ -80,7 +147,7 @@ export const OpenaiSettings = () => {
                       </FormLabel>
                       <Input
                         disabled={!editing}
-                        placeholder={t("leaveEmptyToUseDefault")}
+                        placeholder={provider?.baseUrl || t("leaveEmptyToUseDefault")}
                         value={field.value}
                         onChange={field.onChange}
                       />
@@ -103,7 +170,7 @@ export const OpenaiSettings = () => {
                       </FormLabel>
                       <Input
                         disabled={!editing}
-                        placeholder={t("leaveEmptyToUseDefault")}
+                        placeholder={(provider?.models || []).join(", ")}
                         value={field.value}
                         onChange={field.onChange}
                       />
@@ -125,7 +192,14 @@ export const OpenaiSettings = () => {
               type="reset"
               onClick={(event) => {
                 event.preventDefault();
-                form.reset();
+                if (editing) {
+                  const channel = getChannelConfig?.(selected) || {};
+                  form.reset({
+                    key: channel.key || "",
+                    baseUrl: channels?.[selected]?.baseUrl || "",
+                    models: channel.models || "",
+                  });
+                }
                 setEditing(!editing);
               }}
             >
