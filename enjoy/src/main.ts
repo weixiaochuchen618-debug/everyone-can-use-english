@@ -11,6 +11,7 @@ import Bugsnag from "@bugsnag/electron";
 import { t } from "i18next";
 import { Client } from "./api";
 import engclawManager from "@main/engclaw/manager";
+import kokoroManager from "@main/kokoro/manager";
 
 const logger = log.scope("main");
 
@@ -312,6 +313,9 @@ app.on("activate", () => {
 app.on("before-quit", () => {
   try {
     engclawManager.shutdown();
+  } catch (err) {}
+  try {
+    kokoroManager.shutdown();
   } catch (err) {}
   try {
     fs.emptyDirSync(settings.cachePath());

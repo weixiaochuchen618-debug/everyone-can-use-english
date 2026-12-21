@@ -44,6 +44,11 @@ import {
   ConversationFormGPT,
   ConversationFormTTS,
 } from "@renderer/components";
+import {
+  KOKORO_ENGINE,
+  KOKORO_MODEL,
+  resolveKokoroVoice,
+} from "@/shared/kokoro";
 
 export const ConversationForm = (props: {
   conversation: Partial<ConversationType>;
@@ -78,7 +83,7 @@ export const ConversationForm = (props: {
       contextWindow: z.number().min(1024).optional(),
       tts: z.object({
         language: z.string().default(learningLanguage).optional(),
-        engine: z.enum(["openai", "enjoyai"]).default("enjoyai"),
+        engine: z.enum(["openai", "enjoyai", KOKORO_ENGINE]).default("enjoyai"),
         model: z.string().default("openai/tts-1"),
         voice: z.string(),
         baseUrl: z.string().optional(),
@@ -130,22 +135,36 @@ export const ConversationForm = (props: {
   }
 
   const normalizeTtsConfig = (tts: any = {}) => {
-    const fallbackEngine = ["enjoyai", "openai"].includes(ttsConfig?.engine)
+    const validEngines = ["enjoyai", "openai", KOKORO_ENGINE];
+    const fallbackEngine = validEngines.includes(ttsConfig?.engine)
       ? ttsConfig.engine
       : "enjoyai";
-    const engineValid = ["enjoyai", "openai"].includes(tts.engine);
+    const engineValid = validEngines.includes(tts.engine);
     const engine = engineValid ? tts.engine : fallbackEngine;
-    const defaultModel =
-      engine === "enjoyai" ? "openai/tts-1" : "tts-1";
+    const language = tts.language || ttsConfig?.language || learningLanguage;
+    if (engine === KOKORO_ENGINE) {
+      const kokoroLanguage = ["zh-CN", "en-US", "en-GB"].includes(language)
+        ? language
+        : "zh-CN";
+      return {
+        ...tts,
+        engine,
+        language,
+        model:
+          tts.model && String(tts.model).startsWith(KOKORO_ENGINE)
+            ? tts.model
+            : KOKORO_MODEL,
+        voice: resolveKokoroVoice(tts.voice, kokoroLanguage),
+      };
+    }
+    const defaultModel = engine === "enjoyai" ? "openai/tts-1" : "tts-1";
     return {
       ...tts,
       engine,
       model:
-        (engineValid && tts.model) ||
-        ttsConfig?.model ||
-        defaultModel,
+        (engineValid && tts.model) || ttsConfig?.model || defaultModel,
       voice: tts.voice || ttsConfig?.voice || "alloy",
-      language: tts.language || ttsConfig?.language || learningLanguage,
+      language,
     };
   };
   defaultConfig.configuration.tts = normalizeTtsConfig(

@@ -7,3 +7,4 @@ export * from "./audios-segment";
 export * from "./audio-card";
 
 export * from "./audio-player";
+export * from "./audio-tts-dialog";

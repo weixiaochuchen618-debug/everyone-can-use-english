@@ -24,6 +24,12 @@ import {
 } from "@renderer/context";
 import { conversationsReducer } from "@renderer/reducers";
 import { GPT_PRESETS } from "@/constants";
+import {
+  KOKORO_ENGINE,
+  KOKORO_LANGUAGES,
+  KOKORO_MODEL,
+  resolveKokoroVoice,
+} from "@/shared/kokoro";
 
 export default () => {
   const [searchParams] = useSearchParams();
@@ -40,6 +46,17 @@ export default () => {
   const [preset, setPreset] = useState<any>({});
   const defaultTtsConfig = () => {
     const engine = ttsConfig?.engine || "enjoyai";
+    if (engine === KOKORO_ENGINE) {
+      const language = KOKORO_LANGUAGES.includes(ttsConfig?.language)
+        ? ttsConfig.language
+        : "zh-CN";
+      return {
+        engine,
+        model: KOKORO_MODEL,
+        voice: resolveKokoroVoice(ttsConfig?.voice, language),
+        language,
+      };
+    }
     return {
       engine,
       model:
@@ -51,9 +68,28 @@ export default () => {
   };
   const normalizeTts = (tts: any = {}) => {
     const defaults = defaultTtsConfig();
-    const engine = ["enjoyai", "openai"].includes(tts.engine)
+    const validEngines = ["enjoyai", "openai", KOKORO_ENGINE];
+    const engine = validEngines.includes(tts.engine)
       ? tts.engine
       : defaults.engine;
+    if (engine === KOKORO_ENGINE) {
+      const language = KOKORO_LANGUAGES.includes(tts.language)
+        ? tts.language
+        : KOKORO_LANGUAGES.includes(defaults.language)
+        ? defaults.language
+        : "zh-CN";
+      return {
+        ...defaults,
+        ...tts,
+        engine,
+        language,
+        model:
+          tts.model && String(tts.model).startsWith(KOKORO_ENGINE)
+            ? tts.model
+            : KOKORO_MODEL,
+        voice: resolveKokoroVoice(tts.voice, language),
+      };
+    }
     return {
       ...defaults,
       ...tts,

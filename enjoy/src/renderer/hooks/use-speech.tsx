@@ -6,6 +6,7 @@ import { useContext } from "react";
 import OpenAI from "openai";
 import * as sdk from "microsoft-cognitiveservices-speech-sdk";
 import { t } from "i18next";
+import { KOKORO_ENGINE, KOKORO_MODEL } from "@/shared/kokoro";
 
 export const useSpeech = () => {
   const { EnjoyApp, webApi, user, apiUrl, learningLanguage } = useContext(
@@ -14,14 +15,48 @@ export const useSpeech = () => {
   const { openai, ttsConfig } = useContext(AISettingsProviderContext);
 
   const tts = async (params: Partial<SpeechType>) => {
-    const { configuration } = params;
-    const { engine, model, voice } = configuration || ttsConfig;
+    const configuration = params.configuration || ttsConfig;
+    const { engine, model, voice } = configuration || {};
 
-    let buffer;
-    if (model.match(/^(openai|tts-)/)) {
+    let buffer: ArrayBuffer | undefined;
+    let type = "audio/mp3";
+    let speechConfig: { engine?: string; model?: string; voice?: string } = {
+      engine,
+      model,
+      voice,
+    };
+
+    if (
+      engine === KOKORO_ENGINE ||
+      String(model || "").startsWith(KOKORO_ENGINE)
+    ) {
+      const result = await EnjoyApp.kokoro.synthesize({
+        text: params.text,
+        voice,
+        speed: configuration?.speed,
+      });
+      const bytes = result.audio;
+      buffer = bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength
+      ) as ArrayBuffer;
+      type = "audio/wav";
+      speechConfig = {
+        engine: KOKORO_ENGINE,
+        model:
+          model && String(model).startsWith(KOKORO_ENGINE)
+            ? model
+            : KOKORO_MODEL,
+        voice: result.voice,
+      };
+    } else if (String(model || "").match(/^(openai|tts-)/)) {
       buffer = await openaiTTS(params);
-    } else if (model.startsWith("azure")) {
+    } else if (String(model || "").startsWith("azure")) {
       buffer = await azureTTS(params);
+    }
+
+    if (!buffer) {
+      throw new Error(t("ttsService") + ": unsupported configuration");
     }
 
     return EnjoyApp.speeches.create(
@@ -31,14 +66,14 @@ export const useSpeech = () => {
         sourceId: params.sourceId,
         section: params.section,
         segment: params.segment,
-        configuration: {
-          engine,
-          model,
-          voice,
+        configuration: speechConfig as {
+          engine: string;
+          model: string;
+          voice: string;
         },
       },
       {
-        type: "audio/mp3",
+        type,
         arrayBuffer: buffer,
       }
     );

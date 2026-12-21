@@ -45,7 +45,9 @@ export const TtsSettings = () => {
               <span>{t("ttsService")}</span>
             </div>
             <div className="text-sm text-muted-foreground mb-3">
-              {form.watch("config.tts.engine") === "openai"
+              {form.watch("config.tts.engine") === "kokoro"
+                ? t("kokoroTtsDescription")
+                : form.watch("config.tts.engine") === "openai"
                 ? t("openaiTtsServiceDescription")
                 : t("enjoyTtsServiceDescription")}
             </div>

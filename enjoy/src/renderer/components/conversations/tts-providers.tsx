@@ -1,4 +1,10 @@
 import { t } from "i18next";
+import {
+  KOKORO_ENGINE,
+  KOKORO_LANGUAGES,
+  KOKORO_MODEL,
+  KOKORO_VOICES,
+} from "@/shared/kokoro";
 
 export const TTS_PROVIDERS: { [key: string]: any } = {
   enjoyai: {
@@ -731,6 +737,14 @@ export const TTS_PROVIDERS: { [key: string]: any } = {
         },
       ],
     },
+    configurable: ["model", "language", "voice"],
+  },
+  [KOKORO_ENGINE]: {
+    name: "Kokoro (本地)",
+    description: t("kokoroTtsDescription"),
+    models: [KOKORO_MODEL],
+    voices: KOKORO_VOICES,
+    languages: KOKORO_LANGUAGES,
     configurable: ["model", "language", "voice"],
   },
   openai: {

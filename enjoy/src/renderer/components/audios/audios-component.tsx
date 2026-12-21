@@ -1,6 +1,7 @@
 import { useEffect, useState, useReducer, useContext } from "react";
 import {
   AudioCard,
+  AudioTtsDialog,
   MediaAddButton,
   AudiosTable,
   AudioEditForm,
@@ -231,6 +232,7 @@ export const AudiosComponent = () => {
             />
 
             <MediaAddButton type="Audio" />
+            <AudioTtsDialog />
             <Button
               variant="secondary"
               asChild

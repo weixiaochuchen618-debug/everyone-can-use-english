@@ -1109,5 +1109,24 @@
       "DB_NOT_READY": "Database is not ready",
       "DB_ERROR": "Database error. Please try again."
     }
+  },
+  "kokoroTtsDescription": "Use the bundled local Kokoro-82M model to synthesize speech offline; no API key required.",
+  "kokoroTts": {
+    "button": "Text to Speech",
+    "title": "Text to speech (local)",
+    "description": "Synthesize speech on this device with the Kokoro model; the result is saved to your audio library automatically.",
+    "textLabel": "Text",
+    "textPlaceholder": "Type or paste the text to read aloud (Chinese, English or mixed)…",
+    "language": "Language",
+    "voice": "Voice",
+    "speed": "Speed (×)",
+    "speedHint": "0.5×–2.0×, default 1.0×",
+    "modelInfo": "Kokoro-82M v1.1-zh · 24 kHz mono · offline on-device synthesis; long text is split into chunks automatically.",
+    "generating": "Synthesizing locally…",
+    "generatingChunks": "Synthesizing locally: chunk {{chunks}} of ~{{pieces}}…",
+    "generate": "Generate and save to audios",
+    "limitExceeded": "Text is too long; max {{limit}} characters",
+    "saved": "Speech generated and saved to your audio library",
+    "failed": "Speech synthesis failed"
   }
 }

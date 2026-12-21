@@ -21,6 +21,19 @@ const invokeEngclaw = async (channel: string, ...args: any[]) => {
   return result;
 };
 
+const invokeKokoro = async (channel: string, ...args: any[]) => {
+  const result = await ipcRenderer.invoke(channel, ...args);
+  if (result && typeof result === "object" && "ok" in result) {
+    if (result.ok) return result.data;
+    const err: any = new Error(
+      result.error?.message || "Kokoro local TTS request failed"
+    );
+    err.code = result.error?.code || "KOKORO_ERROR";
+    throw err;
+  }
+  return result;
+};
+
 
 const invokeVocabulary = async <T = any>(
   channel: string,
@@ -542,6 +555,30 @@ contextBridge.exposeInMainWorld("__ENJOY_APP__", {
     },
     removeStateListeners: () => {
       ipcRenderer.removeAllListeners("engclaw-state");
+    },
+  },
+  kokoro: {
+    getStatus: () => invokeKokoro("kokoro-get-status"),
+    synthesize: (params: { text: string; voice?: string; speed?: number }) =>
+      invokeKokoro("kokoro-synthesize", params),
+    synthesizeToFile: (params: {
+      text: string;
+      voice?: string;
+      speed?: number;
+    }) => invokeKokoro("kokoro-synthesize-to-file", params),
+    onProgress: (
+      callback: (progress: {
+        requestId?: string;
+        chunks: number;
+        pieces: number;
+      }) => void
+    ) => {
+      ipcRenderer.on("kokoro-progress", (_event, progress) =>
+        callback(progress)
+      );
+    },
+    removeProgressListeners: () => {
+      ipcRenderer.removeAllListeners("kokoro-progress");
     },
   },
   messages: {

@@ -1,0 +1,9 @@
+{
+  "name": "enjoy-kokoro-worker",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Runtime for Enjoy's bundled local Kokoro TTS worker (build tooling lives in ../kokoro-worker-deps)",
+  "scripts": {
+    "build": "node build-worker.mjs"
+  }
+}

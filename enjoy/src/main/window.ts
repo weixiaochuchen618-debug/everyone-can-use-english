@@ -22,6 +22,7 @@ import Ffmpeg from "@main/ffmpeg";
 import { Waveform } from "./waveform";
 import echogarden from "./echogarden";
 import engclawManager from "./engclaw/manager";
+import kokoroManager from "./kokoro/manager";
 import camdict from "./camdict";
 import dict from "./dict";
 import mdict from "./mdict";
@@ -97,6 +98,9 @@ main.init = async () => {
 
   // local Engclaw pronunciation engine (opt-in, default Azure)
   engclawManager.registerIpcHandlers();
+
+  // local Kokoro TTS engine (bundled offline, kokoro-worker)
+  kokoroManager.registerIpcHandlers();
 
   // AudibleProvider
   audibleProvider.registerIpcHandlers();

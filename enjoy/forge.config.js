@@ -14,7 +14,7 @@ const config = {
     icon: "./assets/icon",
     name: "Enjoy",
     executableName: "enjoy",
-    extraResource: ["../engclaw-worker"],
+    extraResource: ["../engclaw-worker", "../kokoro-worker"],
     protocols: [
       {
         name: "Enjoy",

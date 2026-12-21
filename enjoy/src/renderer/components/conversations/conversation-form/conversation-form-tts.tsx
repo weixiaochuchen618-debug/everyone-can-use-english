@@ -1,4 +1,5 @@
 import { t } from "i18next";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import {
   FormField,
@@ -20,6 +21,87 @@ export const ConversationFormTTS = (props: {
   ttsProviders: any;
 }) => {
   const { form, ttsProviders } = props;
+  const engine = form.watch("configuration.tts.engine") as string;
+  const language = form.watch("configuration.tts.language") as string;
+  const currentModel = form.watch("configuration.tts.model") as string;
+  const currentVoice = form.watch("configuration.tts.voice") as string;
+  const provider = ttsProviders?.[engine];
+  const languageOptions =
+    Array.isArray(provider?.languages) && provider.languages.length
+      ? LANGUAGES.filter((lang: any) => provider.languages.includes(lang.code))
+      : LANGUAGES;
+
+  // Normalize model/language/voice after a provider change. Running in an
+  // effect avoids Radix Select clearing the freshly assigned value to ""
+  // before the new Select items are registered.
+  useEffect(() => {
+    const p = ttsProviders?.[engine];
+    if (!p) return;
+    const models: string[] = Array.isArray(p.models) ? p.models : [];
+    const current = form.getValues("configuration.tts.model") as string;
+    if (models.length && !models.includes(current)) {
+      form.setValue("configuration.tts.model", models[0], {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    }
+    let nextLanguage = form.getValues("configuration.tts.language") as string;
+    if (
+      Array.isArray(p.languages) &&
+      p.languages.length &&
+      !p.languages.includes(nextLanguage)
+    ) {
+      nextLanguage = p.languages[0];
+      form.setValue("configuration.tts.language", nextLanguage, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    }
+    const voices = Array.isArray(p.voices) ? p.voices : [];
+    const currentVoiceValue = form.getValues(
+      "configuration.tts.voice"
+    ) as string;
+    const valid = voices.some((v: any) =>
+      typeof v === "string"
+        ? v === currentVoiceValue
+        : v?.value === currentVoiceValue &&
+          (!v.language || v.language === nextLanguage)
+    );
+    if (!valid) {
+      const matched =
+        voices.find(
+          (v: any) => typeof v === "object" && v?.language === nextLanguage
+        ) || voices.find((v: any) => typeof v === "string");
+      if (matched) {
+        form.setValue(
+          "configuration.tts.voice",
+          typeof matched === "string" ? matched : matched.value,
+          { shouldValidate: true, shouldDirty: true }
+        );
+      }
+    }
+  }, [engine, language]);
+
+  const currentVoiceLabel = (() => {
+    if (!currentVoice) return undefined;
+    if (!provider) return currentVoice;
+    if (Array.isArray(provider.voices)) {
+      const found = provider.voices.find(
+        (v: any) => typeof v === "object" && v?.value === currentVoice
+      );
+      return found ? found.label : currentVoice;
+    }
+    if (provider.voices && typeof provider.voices === "object") {
+      const prefix = String(currentModel || "").split("/")[0];
+      const list = provider.voices[prefix] || [];
+      const found = list.find((v: any) =>
+        typeof v === "string" ? v === currentVoice : v?.value === currentVoice
+      );
+      if (typeof found === "string") return found;
+      return found?.label || currentVoice;
+    }
+    return currentVoice;
+  })();
 
   return (
     <>
@@ -68,7 +150,9 @@ export const ConversationFormTTS = (props: {
               >
                 <FormControl>
                   <SelectTrigger>
-                    <SelectValue placeholder={t("selectTtsModel")} />
+                    <SelectValue placeholder={t("selectTtsModel")}>
+                      {currentModel || undefined}
+                    </SelectValue>
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
@@ -108,7 +192,7 @@ export const ConversationFormTTS = (props: {
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {LANGUAGES.map((lang) => (
+                  {languageOptions.map((lang: any) => (
                     <SelectItem key={lang.code} value={lang.code}>
                       {lang.name}
                     </SelectItem>
@@ -137,7 +221,9 @@ export const ConversationFormTTS = (props: {
               >
                 <FormControl>
                   <SelectTrigger>
-                    <SelectValue placeholder={t("selectTtsVoice")} />
+                    <SelectValue placeholder={t("selectTtsVoice")}>
+                      {currentVoiceLabel}
+                    </SelectValue>
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>

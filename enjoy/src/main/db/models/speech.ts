@@ -24,6 +24,8 @@ import { hashFile } from "@main/utils";
 import { Audio, Document, Message, UserSetting } from "@main/db/models";
 import log from "@main/logger";
 import proxyAgent from "@main/proxy-agent";
+import kokoroManager from "@main/kokoro/manager";
+import { KOKORO_ENGINE, KOKORO_MODEL } from "@/shared/kokoro";
 
 const logger = log.scope("db/models/speech");
 @Table({
@@ -186,46 +188,67 @@ export class Speech extends Model<Speech> {
       model = "tts-1",
       voice = "alloy",
       baseUrl,
+      speed,
     } = configuration || {};
 
     logger.debug("Generating speech", { engine, model, voice });
 
-    const extname = ".mp3";
-    const filename = `${Date.now()}${extname}`;
-    const filePath = path.join(settings.userDataPath(), "speeches", filename);
+    let resolvedModel = model;
+    let resolvedVoice = voice;
+    let extname = ".mp3";
+    let buffer: Buffer;
 
-    let openaiConfig: ClientOptions = {};
-    if (engine === "enjoyai") {
-      openaiConfig = {
-        apiKey: (await UserSetting.accessToken()) as string,
-        baseURL: `${settings.apiUrl()}/api/ai`,
-      };
-    } else if (engine === "openai") {
-      const defaultConfig = settings.getSync("openai") as LlmProviderType;
-      if (!defaultConfig.key) {
-        throw new Error(t("openaiKeyRequired"));
+    if (
+      engine === KOKORO_ENGINE ||
+      String(model || "").startsWith(KOKORO_ENGINE)
+    ) {
+      const result = await kokoroManager.synthesize({
+        text,
+        voice,
+        speed,
+      });
+      extname = ".wav";
+      resolvedModel =
+        model && String(model).startsWith(KOKORO_ENGINE) ? model : KOKORO_MODEL;
+      resolvedVoice = result.voice;
+      buffer = Buffer.from(result.audio as Uint8Array);
+    } else {
+      let openaiConfig: ClientOptions = {};
+      if (engine === "enjoyai") {
+        openaiConfig = {
+          apiKey: (await UserSetting.accessToken()) as string,
+          baseURL: `${settings.apiUrl()}/api/ai`,
+        };
+      } else if (engine === "openai") {
+        const defaultConfig = settings.getSync("openai") as LlmProviderType;
+        if (!defaultConfig.key) {
+          throw new Error(t("openaiKeyRequired"));
+        }
+        openaiConfig = {
+          apiKey: defaultConfig.key,
+          baseURL: baseUrl || defaultConfig.baseUrl,
+        };
       }
-      openaiConfig = {
-        apiKey: defaultConfig.key,
-        baseURL: baseUrl || defaultConfig.baseUrl,
-      };
+
+      const { httpAgent, fetch } = proxyAgent();
+      const openai = new OpenAI({
+        ...openaiConfig,
+        httpAgent,
+        // @ts-ignore
+        fetch,
+      });
+
+      const file = await openai.audio.speech.create({
+        input: text,
+        model,
+        voice,
+      });
+
+      buffer = Buffer.from(await file.arrayBuffer());
     }
 
-    const { httpAgent, fetch } = proxyAgent();
-    const openai = new OpenAI({
-      ...openaiConfig,
-      httpAgent,
-      // @ts-ignore
-      fetch,
-    });
-
-    const file = await openai.audio.speech.create({
-      input: text,
-      model,
-      voice,
-    });
-
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const filename = `${Date.now()}${extname}`;
+    const filePath = path.join(settings.userDataPath(), "speeches", filename);
     await fs.outputFile(filePath, buffer);
 
     const md5 = await hashFile(filePath, { algo: "md5" });
@@ -242,8 +265,8 @@ export class Speech extends Model<Speech> {
       md5,
       configuration: {
         engine,
-        model,
-        voice,
+        model: resolvedModel,
+        voice: resolvedVoice,
       },
     });
   }

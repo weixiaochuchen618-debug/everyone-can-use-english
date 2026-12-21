@@ -286,6 +286,55 @@ type EnjoyAppType = {
     onState: (callback: (status: any) => void) => void;
     removeStateListeners: () => void;
   };
+  kokoro: {
+    getStatus: () => Promise<{
+      state: string;
+      ready: boolean;
+      engineName: string;
+      modelVersion: string;
+      workerVersion: string;
+      error: string | null;
+      initMs: number | null;
+      voices: string[] | null;
+    }>;
+    synthesize: (params: {
+      text: string;
+      voice?: string;
+      speed?: number;
+    }) => Promise<{
+      audio: Uint8Array;
+      samplingRate: number;
+      durationMs: number;
+      sizeBytes: number;
+      chunks: number;
+      voice: string;
+      characters: number;
+      engine: string;
+    }>;
+    synthesizeToFile: (params: {
+      text: string;
+      voice?: string;
+      speed?: number;
+    }) => Promise<{
+      filePath: string;
+      samplingRate: number;
+      durationMs: number;
+      sizeBytes: number;
+      chunks: number;
+      voice: string;
+      characters: number;
+      engine: string;
+      segments: { text: string; startTime: number; endTime: number }[];
+    }>;
+    onProgress: (
+      callback: (progress: {
+        requestId?: string;
+        chunks: number;
+        pieces: number;
+      }) => void
+    ) => void;
+    removeProgressListeners: () => void;
+  };
   conversations: {
     findAll: (params: any) => Promise<ConversationType[]>;
     findOne: (params: any) => Promise<ConversationType>;
