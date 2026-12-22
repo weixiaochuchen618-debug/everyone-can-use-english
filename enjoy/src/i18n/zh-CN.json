@@ -1132,7 +1132,17 @@
     "failed": "语音合成失败",
     "engineLabel": "本地引擎",
     "engineKokoro": "Kokoro（快速 · 轻量）",
-    "engineQwen3": "千问3-TTS 0.6B（高质量 · 较慢）"
+    "engineQwen3": "千问3-TTS 0.6B（高质量 · 较慢）",
+    "dropHint": "可直接粘贴文本，或将 .txt / .md / .srt 等文本文件拖到上方文本框中",
+    "chooseFile": "选择文件…",
+    "dropActive": "松开以导入文本文件",
+    "imported": "已导入 {{name}}（{{chars}} 字）",
+    "importedMultiple": "已导入 {{count}} 个文本文件（共 {{chars}} 字）",
+    "importTooLong": "已导入的内容共 {{chars}} 字，超过单次上限 {{limit}} 字，请删减后再生成",
+    "importUnsupported": "不支持的文件类型：{{name}}（仅支持 txt、md、srt 等纯文本文件）",
+    "importTooLarge": "文件过大：{{name}}（单个文件最大 2 MB）",
+    "importEmpty": "文件内容为空：{{name}}",
+    "importFailed": "读取文件失败：{{name}}"
   },
   "qwen3Tts": {
     "title": "文字转语音（千问3 本地）",

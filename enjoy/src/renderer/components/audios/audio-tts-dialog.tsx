@@ -1,4 +1,11 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import {
+  type DragEvent as ReactDragEvent,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { t } from "i18next";
 import { useNavigate } from "react-router-dom";
 import {
@@ -151,6 +158,74 @@ const buildAudioName = (text: string, fallback = "语音"): string => {
   return chars.length > limit ? `${name}…` : name || fallback;
 };
 
+// ---------- text file import (drag & drop / file picker) ----------
+
+const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+const TEXT_FILE_ACCEPT =
+  ".txt,.text,.md,.markdown,.log,.csv,.tsv,.srt,.vtt,.json,text/*,application/json";
+const TEXT_FILE_EXTENSION = /\.(txt|text|md|markdown|log|csv|tsv|srt|vtt|json)$/i;
+
+type TextFileImportError = "unsupported" | "too-large" | "empty" | "read-failed";
+type TextFileImportResult =
+  | { ok: true; name: string; text: string }
+  | { ok: false; name: string; reason: TextFileImportError };
+type TextFileFailure = { ok: false; name: string; reason: TextFileImportError };
+
+const isTextFile = (file: File): boolean =>
+  TEXT_FILE_EXTENSION.test(file.name || "") ||
+  (file.type || "").startsWith("text/") ||
+  file.type === "application/json";
+
+const decodeTextBytes = (bytes: Uint8Array): string => {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(bytes.subarray(2));
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(bytes.subarray(2));
+  }
+  const utf8 = new TextDecoder("utf-8").decode(bytes);
+  const broken = (utf8.match(/\uFFFD/g) || []).length;
+  if (broken > 0) {
+    // Not valid UTF-8 (common for Chinese Windows .txt files): try GBK first,
+    // then Big5, and keep the first decoding that produces fewer broken chars.
+    for (const encoding of ["gbk", "big5"]) {
+      try {
+        const decoded = new TextDecoder(encoding).decode(bytes);
+        const altBroken = (decoded.match(/\uFFFD/g) || []).length;
+        if (altBroken < broken) return decoded;
+      } catch {}
+    }
+  }
+  return utf8;
+};
+
+const normalizeImportedText = (value: string): string =>
+  value.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+
+const readTextFile = async (file: File): Promise<TextFileImportResult> => {
+  const name = file.name || "file";
+  if (!isTextFile(file)) return { ok: false, name, reason: "unsupported" };
+  if (file.size > MAX_TEXT_FILE_BYTES) {
+    return { ok: false, name, reason: "too-large" };
+  }
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const text = normalizeImportedText(decodeTextBytes(bytes));
+    if (!text) return { ok: false, name, reason: "empty" };
+    return { ok: true, name, text };
+  } catch {
+    return { ok: false, name, reason: "read-failed" };
+  }
+};
+
+const hasDraggedFiles = (event: {
+  dataTransfer?: DataTransfer | null;
+}): boolean => {
+  const types = event.dataTransfer?.types;
+  if (!types) return false;
+  return Array.from(types).includes("Files");
+};
+
 export const AudioTtsDialog = () => {
   const { EnjoyApp } = useContext(AppSettingsProviderContext);
   const navigate = useNavigate();
@@ -180,6 +255,9 @@ export const AudioTtsDialog = () => {
     chunks: number;
     pieces: number;
   } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragDepthRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isQwen = engine === "qwen3";
   const model = isQwen ? QWEN3_MODEL : modelForLanguage(language);
@@ -246,6 +324,28 @@ export const AudioTtsDialog = () => {
       EnjoyApp.kokoro.removeProgressListeners();
     };
   }, [open, isQwen]);
+
+  // Keep a file drop from navigating the Electron window to the dropped file
+  // when it lands outside the dropzone (e.g. on the dialog overlay), and reset
+  // the drag highlight whenever the dialog closes.
+  useEffect(() => {
+    if (!open) {
+      dragDepthRef.current = 0;
+      setDragging(false);
+      return;
+    }
+    const preventFileDrop = (event: globalThis.DragEvent) => {
+      if (hasDraggedFiles(event)) event.preventDefault();
+    };
+    window.addEventListener("dragover", preventFileDrop);
+    window.addEventListener("drop", preventFileDrop);
+    return () => {
+      window.removeEventListener("dragover", preventFileDrop);
+      window.removeEventListener("drop", preventFileDrop);
+      dragDepthRef.current = 0;
+      setDragging(false);
+    };
+  }, [open]);
 
   const handleEngineChange = (value: TtsEngine) => {
     if (value === engine) return;
@@ -316,6 +416,92 @@ export const AudioTtsDialog = () => {
     if (candidates.length && !candidates.some((v) => v.value === voice)) {
       setVoice(getDefaultKokoroVoice(nextModel, nextLanguage));
     }
+  };
+
+  const describeImportError = (failure: TextFileFailure): string => {
+    switch (failure.reason) {
+      case "unsupported":
+        return t("kokoroTts.importUnsupported", { name: failure.name });
+      case "too-large":
+        return t("kokoroTts.importTooLarge", { name: failure.name });
+      case "empty":
+        return t("kokoroTts.importEmpty", { name: failure.name });
+      default:
+        return t("kokoroTts.importFailed", { name: failure.name });
+    }
+  };
+
+  const importTextFiles = async (files: File[]) => {
+    if (!files.length || generating) return;
+    const results = await Promise.all(files.map((file) => readTextFile(file)));
+    const imported = results.filter(
+      (item): item is { ok: true; name: string; text: string } => item.ok
+    );
+    const failed = results.filter(
+      (item): item is TextFileFailure => !item.ok
+    );
+    if (failed.length) {
+      toast.error(describeImportError(failed[0]));
+    }
+    if (!imported.length) return;
+    const merged = imported.map((item) => item.text).join("\n\n");
+    setText(merged);
+    resetAutoLanguage(merged);
+    if (merged.length > maxTextLength) {
+      toast.warning(
+        t("kokoroTts.importTooLong", {
+          chars: merged.length,
+          limit: maxTextLength,
+        })
+      );
+    } else if (imported.length === 1) {
+      toast.success(
+        t("kokoroTts.imported", {
+          name: imported[0].name,
+          chars: merged.length,
+        })
+      );
+    } else {
+      toast.success(
+        t("kokoroTts.importedMultiple", {
+          count: imported.length,
+          chars: merged.length,
+        })
+      );
+    }
+  };
+
+  const handleDragEnter = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    if (generating) return;
+    dragDepthRef.current += 1;
+    setDragging(true);
+  };
+
+  const handleDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = generating ? "none" : "copy";
+    }
+  };
+
+  const handleDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragging(false);
+  };
+
+  const handleDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = 0;
+    setDragging(false);
+    if (generating) return;
+    const files = Array.from(event.dataTransfer?.files || []);
+    void importTextFiles(files);
   };
 
   const parsedSpeed = (() => {
@@ -456,7 +642,15 @@ export const AudioTtsDialog = () => {
           {t("kokoroTts.button")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-xl">
+      <DialogContent
+        className="max-w-xl"
+        onDragOver={(event) => {
+          if (hasDraggedFiles(event)) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          if (hasDraggedFiles(event)) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {t(isQwen ? "qwen3Tts.title" : "kokoroTts.title")}
@@ -520,19 +714,65 @@ export const AudioTtsDialog = () => {
                 {text.length}/{maxTextLength}
               </span>
             </div>
-            <Textarea
-              id="kokoro-tts-text"
-              data-testid="kokoro-tts-text"
-              rows={7}
-              value={text}
-              disabled={generating}
-              placeholder={t("kokoroTts.textPlaceholder")}
+            <div
+              data-testid="kokoro-tts-dropzone"
+              className={`relative rounded-md transition-shadow ${
+                dragging ? "ring-2 ring-primary ring-offset-1" : ""
+              }`}
+              onDragEnter={handleDragEnter}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+            >
+              <Textarea
+                id="kokoro-tts-text"
+                data-testid="kokoro-tts-text"
+                rows={7}
+                value={text}
+                disabled={generating}
+                placeholder={t("kokoroTts.textPlaceholder")}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setText(value);
+                  resetAutoLanguage(value);
+                }}
+                className="resize-y min-h-32"
+              />
+              {dragging && (
+                <div
+                  data-testid="kokoro-tts-drop-active"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-md border-2 border-dashed border-primary bg-background/85 p-4 text-center text-sm font-medium text-primary"
+                >
+                  {t("kokoroTts.dropActive")}
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span data-testid="kokoro-tts-drop-hint">
+                {t("kokoroTts.dropHint")}
+              </span>
+              <button
+                type="button"
+                data-testid="kokoro-tts-choose-file"
+                className="text-primary underline-offset-4 hover:underline disabled:pointer-events-none disabled:opacity-50"
+                disabled={generating}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {t("kokoroTts.chooseFile")}
+              </button>
+            </div>
+            <input
+              ref={fileInputRef}
+              data-testid="kokoro-tts-file-input"
+              type="file"
+              accept={TEXT_FILE_ACCEPT}
+              multiple
+              className="hidden"
               onChange={(event) => {
-                const value = event.target.value;
-                setText(value);
-                resetAutoLanguage(value);
+                const files = Array.from(event.target.files || []);
+                event.target.value = "";
+                void importTextFiles(files);
               }}
-              className="resize-y min-h-32"
             />
             {tooLong && (
               <p className="text-xs text-destructive">

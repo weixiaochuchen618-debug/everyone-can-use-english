@@ -1132,7 +1132,17 @@
     "failed": "Speech synthesis failed",
     "engineLabel": "Local engine",
     "engineKokoro": "Kokoro (fast · lightweight)",
-    "engineQwen3": "Qwen3-TTS 0.6B (high quality · slow)"
+    "engineQwen3": "Qwen3-TTS 0.6B (high quality · slow)",
+    "dropHint": "Paste text directly, or drag a text file (.txt / .md / .srt …) into the box above",
+    "chooseFile": "Choose file…",
+    "dropActive": "Drop to import the text file",
+    "imported": "Imported {{name}} ({{chars}} chars)",
+    "importedMultiple": "Imported {{count}} text files ({{chars}} chars in total)",
+    "importTooLong": "Imported {{chars}} chars, exceeding the {{limit}}-character limit; please trim before generating",
+    "importUnsupported": "Unsupported file type: {{name}} (only plain-text files such as txt, md, srt are supported)",
+    "importTooLarge": "File too large: {{name}} (max 2 MB per file)",
+    "importEmpty": "File is empty: {{name}}",
+    "importFailed": "Failed to read file: {{name}}"
   },
   "qwen3Tts": {
     "title": "Text to speech (local Qwen3-TTS)",

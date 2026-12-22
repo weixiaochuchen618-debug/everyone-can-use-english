@@ -484,6 +484,232 @@ try {
     `${oldDuration.toFixed(2)}s -> ${newDuration.toFixed(2)}s`
   );
 
+  // ---------- 2c) TTS dialog: import text via drag & drop / file picker ----------
+  await page.evaluate(() => {
+    window.location.hash = "#/audios";
+  });
+  const ttsButton2 = page.locator('[data-testid="audios-kokoro-tts-button"]');
+  await ttsButton2.waitFor({ state: "visible", timeout: 30000 });
+  await ttsButton2.click();
+  const textarea2 = page.locator('[data-testid="kokoro-tts-text"]');
+  await textarea2.waitFor({ state: "visible", timeout: 10000 });
+  await page.waitForTimeout(300);
+
+  check(
+    "import: drop hint and choose-file button visible",
+    (await page.locator('[data-testid="kokoro-tts-drop-hint"]').isVisible()) &&
+      (await page
+        .locator('[data-testid="kokoro-tts-choose-file"]')
+        .isVisible())
+  );
+
+  // 1) drag a UTF-8 .txt file: highlight -> drop -> text + auto language/voice
+  const droppedText =
+    "Dropped English text for the local text to speech dialog.\nSecond line of the dropped file.";
+  await page.evaluate((content) => {
+    const zone = document.querySelector('[data-testid="kokoro-tts-dropzone"]');
+    const dt = new DataTransfer();
+    dt.items.add(
+      new File([content], "dropped-note.txt", { type: "text/plain" })
+    );
+    window.__enjoyE2eDrop = dt;
+    zone.dispatchEvent(
+      new DragEvent("dragenter", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+      })
+    );
+    zone.dispatchEvent(
+      new DragEvent("dragover", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+      })
+    );
+  }, droppedText);
+  await page.waitForTimeout(250);
+  check(
+    "import: drag highlight overlay shown on dragenter",
+    await page.locator('[data-testid="kokoro-tts-drop-active"]').isVisible()
+  );
+  await page.evaluate(() => {
+    const zone = document.querySelector('[data-testid="kokoro-tts-dropzone"]');
+    zone.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: window.__enjoyE2eDrop,
+      })
+    );
+    delete window.__enjoyE2eDrop;
+  });
+  await page.waitForFunction(
+    (expected) =>
+      document.querySelector('[data-testid="kokoro-tts-text"]')?.value ===
+      expected,
+    droppedText,
+    { timeout: 5000 }
+  );
+  check("import: dropped UTF-8 txt fills the textarea", true);
+  check(
+    "import: highlight cleared after drop",
+    !(await page.locator('[data-testid="kokoro-tts-drop-active"]').isVisible())
+  );
+  const droppedLanguage = await page
+    .locator('[data-testid="kokoro-tts-language"]')
+    .innerText();
+  check(
+    "import: dropped English file switches language to English (US)",
+    /English \(US\)/.test(droppedLanguage),
+    droppedLanguage
+  );
+
+  // 2) GBK-encoded Chinese .txt is decoded without mojibake
+  const gbkText = "中文测试文件导入";
+  const gbkBytes = [
+    214, 208, 206, 196, 178, 226, 202, 212, 206, 196, 188, 254, 181, 188, 200,
+    235,
+  ];
+  await page.evaluate((bytes) => {
+    const zone = document.querySelector('[data-testid="kokoro-tts-dropzone"]');
+    const dt = new DataTransfer();
+    dt.items.add(
+      new File([new Uint8Array(bytes)], "gbk-note.txt", { type: "text/plain" })
+    );
+    zone.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+      })
+    );
+  }, gbkBytes);
+  await page.waitForFunction(
+    (expected) =>
+      document.querySelector('[data-testid="kokoro-tts-text"]')?.value ===
+      expected,
+    gbkText,
+    { timeout: 5000 }
+  );
+  check("import: GBK-encoded txt decodes to Chinese text", true);
+  const gbkLanguage = await page
+    .locator('[data-testid="kokoro-tts-language"]')
+    .innerText();
+  check(
+    "import: dropped Chinese file switches language to Chinese",
+    gbkLanguage.includes("中文"),
+    gbkLanguage
+  );
+
+  // 3) unsupported file type is rejected and keeps the existing text
+  await page.evaluate(() => {
+    const zone = document.querySelector('[data-testid="kokoro-tts-dropzone"]');
+    const dt = new DataTransfer();
+    dt.items.add(
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "photo.png", {
+        type: "image/png",
+      })
+    );
+    zone.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+      })
+    );
+  });
+  await page.waitForTimeout(600);
+  const afterUnsupported = await textarea2.inputValue();
+  check(
+    "import: unsupported file rejected and existing text kept",
+    afterUnsupported === gbkText,
+    afterUnsupported.slice(0, 40)
+  );
+  const toastTexts = await page
+    .locator("[data-sonner-toast]")
+    .allInnerTexts()
+    .catch(() => []);
+  check(
+    "import: unsupported file shows error toast",
+    toastTexts.some((text) =>
+      /不支持的文件类型|Unsupported file type/.test(text)
+    ),
+    JSON.stringify(toastTexts)
+  );
+
+  // 4) over-long text file fills the box but blocks generation (no silent trim)
+  await page.evaluate(() => {
+    const zone = document.querySelector('[data-testid="kokoro-tts-dropzone"]');
+    const dt = new DataTransfer();
+    dt.items.add(
+      new File(["a".repeat(5100)], "long-note.txt", { type: "text/plain" })
+    );
+    zone.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+      })
+    );
+  });
+  await page.waitForFunction(
+    () =>
+      (document.querySelector('[data-testid="kokoro-tts-text"]')?.value || "")
+        .length === 5100,
+    null,
+    { timeout: 5000 }
+  );
+  const tooLongState = await page.evaluate(() => {
+    const btn = document.querySelector('[data-testid="kokoro-tts-generate"]');
+    return {
+      disabled: Boolean(btn?.disabled),
+      body: document.body.innerText,
+    };
+  });
+  check(
+    "import: over-long file fills textarea, shows limit warning and disables generate",
+    tooLongState.disabled &&
+      /5000/.test(tooLongState.body) &&
+      /超过单次上限|max 5000|exceeding/.test(tooLongState.body),
+    JSON.stringify({ disabled: tooLongState.disabled })
+  );
+
+  // 5) choose-file input (hidden <input type=file>) imports a .md file
+  const pickedText =
+    "Picked markdown text file content for the local TTS dialog.";
+  await page.locator('[data-testid="kokoro-tts-file-input"]').setInputFiles({
+    name: "picked-note.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(pickedText, "utf8"),
+  });
+  await page.waitForFunction(
+    (expected) =>
+      document.querySelector('[data-testid="kokoro-tts-text"]')?.value ===
+      expected,
+    pickedText,
+    { timeout: 5000 }
+  );
+  check("import: choose-file input imports .md content", true);
+  const pickedState = await page.evaluate(() => ({
+    disabled: Boolean(
+      document.querySelector('[data-testid="kokoro-tts-generate"]')?.disabled
+    ),
+    value: document.querySelector('[data-testid="kokoro-tts-text"]')?.value,
+  }));
+  check(
+    "import: generate re-enabled after a valid file replaces over-long text",
+    !pickedState.disabled && pickedState.value === pickedText,
+    JSON.stringify(pickedState)
+  );
+
+  // close the dialog before the remaining settings checks
+  await page.keyboard.press("Escape");
+  await textarea2
+    .waitFor({ state: "detached", timeout: 10000 })
+    .catch(() => {});
+  await page.waitForTimeout(400);
+
   // ---------- 3) TTS settings: switch to local Kokoro engine ----------
   await page.locator("#preferences-button").click();
   await page.waitForTimeout(800);
