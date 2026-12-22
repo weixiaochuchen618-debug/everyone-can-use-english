@@ -18,11 +18,32 @@ based on upstream tag `v0.7.9`, adding two local-first features:
      synonyms;
    - lookup popup / media translation panel / review-card cards support adding words with
      context; review-card examples and English definitions are clickable for lookup.
+3. **Bundled local Kokoro text-to-speech** (offline, no API key):
+   - Kokoro-82M v1.1-zh ONNX (q8) running in an Electron utility process (`kokoro-worker/`)
+     on the app's `onnxruntime-node`, with 103 voices (100 Mandarin + 3 English);
+   - audios page "Text to Speech" dialog synthesizes locally and saves the result directly
+     as an audio resource (compressed MP3 + original text + sentence/word timeline);
+   - `Kokoro (本地)` is selectable as the global TTS engine in settings for document and
+     chat read-aloud via `useSpeech` / `Speech.generate`.
 
 All vocabulary cards and review logs are stored locally in each user's SQLite database
 (`Documents/EnjoyLibrary/<userId>/enjoy_database.sqlite`). No `localStorage` vocabulary
 data and no cloud sync are used. Downloaded dictionaries, audio files and user data are
 never bundled in this repository.
+
+## Update highlights (2026-12-22)
+
+- Bundled **Kokoro-82M v1.1-zh** local TTS engine (`kokoro-worker/`, ~177MB with model +
+  103 voices) shipped as an electron-forge extra resource; synthesized 24 kHz WAV in a
+  utility process, ~1× realtime on CPU, works offline without any API key.
+- Audios page **Text to Speech** dialog: text (up to 5000 chars, auto chunked), automatic
+  Chinese/English voice selection, 0.5×–2.0× speed, per-chunk progress; generated audio is
+  saved directly to the audio library and gets a finished transcription with sentence/word
+  timeline, so the detail page is ready without the manual "Preparing audio" step.
+- Global TTS engine integration: `Kokoro (本地)` in TTS settings / conversation TTS form /
+  `useSpeech` / `Speech.generate`; default model/voice/language normalization moved into an
+  effect to avoid Radix Select clearing values, and explicit `SelectValue` labels.
+- E2E `enjoy/tests/kokoro/e2e-kokoro-tts.mjs`: 25/25 on packaged and installed builds.
 
 ## Update highlights (2026-12-20)
 
@@ -46,19 +67,25 @@ never bundled in this repository.
   `enjoy/src/renderer/hooks/use-engclaw.tsx` — Engclaw manager/UI integration.
 - `enjoy/tests/vocabulary/` — unit tests and local acceptance harness (fixture paths
   are environment-specific; see the implementation report).
+- `enjoy/src/main/kokoro/` + `enjoy/src/shared/kokoro.ts` +
+  `enjoy/src/renderer/components/audios/audio-tts-dialog.tsx` — Kokoro manager, shared
+  voice constants and the audios page TTS dialog.
+- `enjoy/tests/kokoro/` — Kokoro TTS packaged/installed E2E script.
 - `engclaw-worker/` — Engclaw worker source, vendored packages, licenses and manifest.
-- `docs/engclaw-vocab/` — design plan, technical spec, implementation report and
-  acceptance record.
+- `kokoro-worker/` — Kokoro runtime source/bundled `worker.cjs` (models and `worker.cjs`
+  are not tracked); `kokoro-worker-deps/` holds build-only dependencies.
+- `docs/engclaw-vocab/` — design plan, technical spec, implementation report,
+  release notes and acceptance records.
 
 ## Current release baseline
 
-- Version: `0.7.9-engclaw-vocab.20261220` (previous frozen baseline: `0.7.9-engclaw-vocab.20261216`)
+- Version: `0.7.9-engclaw-vocab.20261222` (previous frozen baseline: `0.7.9-engclaw-vocab.20261220`)
 - Source baseline: upstream `v0.7.9` plus this fork's changes.
-- Latest update (2026-12-20):
-  - Playback-mode driven recording & assessment (single sentence vs full text), 5-minute local assessment limit, full-text recordings bucket.
-  - `enjoy://` Range support and dictionary lookup popup audio race fix.
-  - Community removed / navigation streamlined; AI channel + model catalog, reasoning effort and context window (tokens); chat notification race fix.
+- Latest update (2026-12-22):
+  - Bundled offline Kokoro-82M v1.1-zh local TTS (audio page generation + global TTS engine).
+  - Audio page "Text to Speech" dialog saves generated audio with sentence/word timeline.
 - Accepted results:
+  - 2026-12-22: Kokoro TTS E2E 25/25 packaged / 25/25 installed; typecheck unchanged (13 pre-existing errors, no new); vocabulary unit 7/7.
   - 2026-12-20: play-mode recording & full-text assessment E2E 14/14 packaged / 14/14 installed.
   - 2026-12-19 rounds: dictionary audio 19/19, Range regression 21/21, no-community/navigation 23/23, AI channels 32/32, context window 27/27.
   - 2026-12-16 vocabulary baseline: unit 7/7, migration 90/90, API 118/118, offline vocabulary E2E 75/75, media panel 6/6, review-card lookup 11/11, Engclaw regression 7/7.
@@ -81,9 +108,31 @@ npm run build
 # and MODEL_LICENSES.md before using local pronunciation assessment.
 ```
 
-Packaging with `enjoy/forge.config.js` copies `../engclaw-worker` as an extra resource;
-if the worker binaries/models are absent, the app still runs and keeps the default
-engine behavior (Azure remains the default; Engclaw is opt-in in preferences).
+Packaging with `enjoy/forge.config.js` copies `../engclaw-worker` and `../kokoro-worker`
+as extra resources; if the worker binaries/models are absent, the app still runs (Azure
+remains the default pronunciation engine and online/Kokoro paths report a clear error
+when the local worker/model is missing).
+
+Kokoro local TTS worker (runtime copied into the installer, ~177MB with model + voices):
+
+```bash
+# build tooling (not copied into the app): @uzen/kokoro-js, phonemizer, pinyin-pro, esbuild
+cd kokoro-worker-deps
+npm install --ignore-scripts
+cd ../kokoro-worker
+node build-worker.mjs    # writes worker.cjs; models/ and worker.cjs are gitignored
+
+# stage the model (Apache-2.0) at:
+# kokoro-worker/models/onnx-community/Kokoro-82M-v1.1-zh-ONNX/
+#   onnx/model_quantized.onnx  (127,356,597 bytes)
+#   tokenizer.json, tokenizer_config.json, config.json
+#   voices/*.bin               (103 voices, 522,240 bytes each)
+# source: hexgrad/Kokoro-82M-v1.1-zh -> onnx-community/Kokoro-82M-v1.1-zh-ONNX
+```
+
+Build-machine note: `node_modules/ffmpeg-static/ffmpeg.exe` and
+`node_modules/@andrkrn/ffprobe-static/ffprobe.exe` must be about 81MB each; an incomplete
+download breaks audio compression/import in the packaged app.
 
 Local dictionary enrichment at runtime looks for installed preset dictionaries under
 `<EnjoyLibrary>/dictionaries/<presetName>/<presetName>.sqlite` (for example `ldoce5`).
@@ -99,6 +148,9 @@ Pure shared unit tests are runnable without user fixtures:
 cd enjoy
 node tests/vocabulary/build-unit.mjs
 node --test tests/vocabulary/unit.test.mjs
+
+# Kokoro TTS E2E (isolated settings/library under C:/e079-test; no real user data)
+KOKORO_E2E_EXE="C:/.../Enjoy-win32-x64/enjoy.exe" node tests/kokoro/e2e-kokoro-tts.mjs
 ```
 
 The API/E2E/migration scripts under `enjoy/tests/vocabulary/` document the acceptance
@@ -123,11 +175,17 @@ paths described in `docs/engclaw-vocab/vocabulary-cards-implementation-report.md
   assessment stays opt-in and Azure remains the default engine.
 - E2E harness scripts contain Windows-local fixture defaults for the original acceptance
   environment; adapt paths/fixtures for your machine.
+- Kokoro Mandarin phonemization is a community JS port (approximation of misaki v1.1);
+  rare polyphonic characters/proper nouns may be read incorrectly. Only 3 English voices
+  are bundled. Synthesis speed depends on CPU (~1× realtime on the release machine).
 
 ## License and credits
 
 - Upstream Enjoy is licensed under GPL-3.0 (see `LICENSE`).
 - Engclaw worker third-party/model licenses are documented in
   `engclaw-worker/THIRD_PARTY_LICENSES.md` and `engclaw-worker/MODEL_LICENSES.md`.
+- Kokoro-82M v1.1-zh model weights are Apache-2.0 (see `kokoro-worker/README.md` for
+  attribution); `phonemizer` bundles eSpeak NG data (GPLv3) — review obligations before
+  redistributing installers publicly.
 - Model weights, espeak-ng assets, preset dictionaries and user audio/data are not part of
   this source repository.
