@@ -40,26 +40,28 @@ export const DocumentConfigForm = (props: {
   onSubmit: (data: z.infer<typeof documentConfigSchema>) => Promise<void>;
 }) => {
   const { config, onSubmit } = props;
-  if (!config?.layout) {
-    config.layout = "horizontal";
-  }
-  if (config?.tts && !config?.tts?.language) {
-    config.tts.language = "en-US";
-  }
   const [submitting, setSubmitting] = useState<boolean>(false);
   const { ttsConfig } = useContext(AISettingsProviderContext);
+  const fallbackTts = ttsConfig || {
+    engine: "enjoyai",
+    model: "openai/tts-1",
+    language: "en-US",
+    voice: "alloy",
+  };
+  const initialConfig = {
+    autoTranslate: true,
+    autoNextSpeech: true,
+    layout: "horizontal" as const,
+    ...(config || {}),
+    tts: {
+      ...fallbackTts,
+      ...((config as any)?.tts || {}),
+    },
+  };
 
   const form = useForm<z.infer<typeof documentConfigSchema>>({
     resolver: zodResolver(documentConfigSchema),
-    defaultValues: config
-      ? { config }
-      : {
-          config: {
-            autoTranslate: true,
-            autoNextSpeech: true,
-            tts: ttsConfig,
-          },
-        },
+    defaultValues: { config: initialConfig },
   });
 
   return (
@@ -129,8 +131,12 @@ export const DocumentConfigForm = (props: {
           <TTSForm form={form} />
         </div>
 
-        <div className="flex justify-end my-4">
-          <Button type="submit" disabled={submitting}>
+        <div className="sticky bottom-0 z-10 mt-4 flex justify-end border-t bg-popover pt-3 pb-1">
+          <Button
+            type="submit"
+            data-testid="document-config-save"
+            disabled={submitting}
+          >
             {submitting && <LoaderIcon className="w-4 h-4 animate-spin mr-2" />}
             {t("save")}
           </Button>

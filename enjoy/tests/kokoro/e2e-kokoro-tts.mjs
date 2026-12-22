@@ -65,6 +65,11 @@ async function waitFor(label, fn, timeout = 60000, interval = 400) {
 // ---------- isolated settings + library (never touches real user data) ----------
 fs.mkdirSync(SETTINGS_DIR, { recursive: true });
 fs.mkdirSync(path.join(LIB, USER_ID), { recursive: true });
+const DOC_SOURCE = path.join(BASE, "doc-source.md");
+fs.writeFileSync(
+  DOC_SOURCE,
+  "Hello world. This is a document speech refresh test.\n\nThis is a second paragraph for the document player.\n"
+);
 fs.writeFileSync(
   path.join(SETTINGS_DIR, "settings.json"),
   JSON.stringify(
@@ -307,6 +312,177 @@ try {
   }
   check("audios: detail ready without manual transcription modal", modalClosed);
   await page.waitForTimeout(500);
+
+  // ---------- 2b) Document settings: save visible + refresh speech uses latest config ----------
+  const parseJson = (value) => {
+    if (typeof value !== "string") return value;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  };
+  const doc = await page.evaluate(async (uri) => {
+    return await window.__ENJOY_APP__.documents.create({
+      uri,
+      title: "Kokoro Document Test",
+      config: {
+        autoTranslate: false,
+        autoNextSpeech: false,
+        layout: "horizontal",
+        tts: {
+          engine: "kokoro",
+          model: "kokoro/v1.0",
+          language: "en-US",
+          voice: "af_heart",
+          speed: 1,
+        },
+      },
+    });
+  }, DOC_SOURCE.replace(/\\/g, "/"));
+  check("document: created in isolated library", Boolean(doc?.id), JSON.stringify(doc));
+
+  await page.evaluate((id) => {
+    window.location.hash = `#/documents/${id}`;
+  }, doc.id);
+  await page.locator(".segment").first().waitFor({ state: "visible", timeout: 30000 });
+  await page.locator(".segment button").first().click();
+  const oldSpeech = await waitFor(
+    "document speech generated with initial config",
+    () => {
+      const rows = query(
+        "select * from speeches where source_id = ? and source_type = 'Document'",
+        doc.id
+      );
+      return rows[0] || null;
+    },
+    120000
+  );
+  const oldSpeechConfig = parseJson(oldSpeech.configuration) || {};
+  check(
+    "document: initial speech uses af_heart",
+    oldSpeechConfig.voice === "af_heart" && oldSpeechConfig.engine === "kokoro",
+    JSON.stringify(oldSpeechConfig)
+  );
+
+  // Open the document settings popover; the Save button must be visible
+  // inside the window even with the five-field TTS form.
+  await page.locator('[data-testid="document-config-button"]').first().click();
+  const saveButton = page.locator('[data-testid="document-config-save"]');
+  await saveButton.waitFor({ state: "visible", timeout: 10000 });
+  const saveBox = await saveButton.boundingBox();
+  const viewport = await page.evaluate(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
+  console.log("document save button box", JSON.stringify({ saveBox, viewport }));
+  check(
+    "document settings: Save button visible inside the window",
+    Boolean(
+      saveBox &&
+        saveBox.y >= 0 &&
+        saveBox.y + saveBox.height <= viewport.height + 1
+    ),
+    JSON.stringify({ saveBox, viewport })
+  );
+
+  const dialog = page.locator('[role="dialog"]:has([data-testid="document-config-save"])');
+  const docCombos = dialog.locator('[role="combobox"]');
+  check(
+    "document settings: layout + 4 TTS selects present",
+    (await docCombos.count()) >= 5,
+    String(await docCombos.count())
+  );
+  await docCombos.nth(4).click();
+  await page
+    .getByRole("option", { name: /English \(US\) · Bella/ })
+    .first()
+    .click();
+  await page.waitForTimeout(300);
+  const docSpeed = dialog.locator('[data-testid="tts-speed-input"]');
+  await docSpeed.fill("1.5");
+  await docSpeed.blur();
+  await page.waitForTimeout(200);
+  await saveButton.click();
+  const savedDocConfig = await waitFor(
+    "document config saved with af_bella and speed 1.5",
+    () => {
+      const rows = query("select config from documents where id = ?", doc.id);
+      if (!rows.length) return null;
+      const cfg = parseJson(rows[0].config);
+      return cfg?.tts?.voice === "af_bella" &&
+        Math.abs(Number(cfg.tts.speed) - 1.5) < 0.001
+        ? cfg
+        : null;
+    },
+    15000
+  );
+  console.log("document saved config", JSON.stringify(savedDocConfig.tts));
+  check(
+    "document settings: saved model/language/voice/speed persisted",
+    savedDocConfig.tts.engine === "kokoro" &&
+      savedDocConfig.tts.model === "kokoro/v1.0" &&
+      savedDocConfig.tts.language === "en-US" &&
+      savedDocConfig.tts.voice === "af_bella" &&
+      Math.abs(Number(savedDocConfig.tts.speed) - 1.5) < 0.001,
+    JSON.stringify(savedDocConfig.tts)
+  );
+
+  // Refresh speech must regenerate with the just-saved config (af_bella/1.5x),
+  // not reuse the previous af_heart/1.0x speech.
+  await page.locator('[data-testid="refresh-speech-button"]').click();
+  const newSpeech = await waitFor(
+    "document speech regenerated from saved config",
+    () => {
+      const rows = query(
+        "select * from speeches where source_id = ? and source_type = 'Document'",
+        doc.id
+      );
+      const row = rows.find((item) => item.id !== oldSpeech.id);
+      if (!row) return null;
+      const cfg = parseJson(row.configuration) || {};
+      return cfg.voice === "af_bella" ? row : null;
+    },
+    120000
+  );
+  const newSpeechConfig = parseJson(newSpeech.configuration) || {};
+  console.log("document refreshed speech", JSON.stringify({
+    old: { id: oldSpeech.id, md5: oldSpeech.md5, cfg: oldSpeechConfig },
+    next: { id: newSpeech.id, md5: newSpeech.md5, cfg: newSpeechConfig },
+  }));
+  check(
+    "document refresh: old speech replaced",
+    newSpeech.id !== oldSpeech.id &&
+      query("select id from speeches where id = ?", oldSpeech.id).length === 0
+  );
+  check(
+    "document refresh: uses saved model/voice",
+    newSpeechConfig.engine === "kokoro" &&
+      newSpeechConfig.model === "kokoro/v1.0" &&
+      newSpeechConfig.voice === "af_bella",
+    JSON.stringify(newSpeechConfig)
+  );
+  check(
+    "document refresh: audio changed",
+    newSpeech.md5 !== oldSpeech.md5,
+    `${oldSpeech.md5} -> ${newSpeech.md5}`
+  );
+  const wavDuration = (row) => {
+    const file = path.join(
+      LIB,
+      USER_ID,
+      "speeches",
+      `${row.md5}${row.extname}`
+    );
+    return (fs.statSync(file).size - 44) / 2 / 24000;
+  };
+  const oldDuration = wavDuration(oldSpeech);
+  const newDuration = wavDuration(newSpeech);
+  check(
+    "document refresh: 1.5x speed produces shorter audio",
+    newDuration > 0.3 && newDuration < oldDuration * 0.85,
+    `${oldDuration.toFixed(2)}s -> ${newDuration.toFixed(2)}s`
+  );
 
   // ---------- 3) TTS settings: switch to local Kokoro engine ----------
   await page.locator("#preferences-button").click();

@@ -19,11 +19,20 @@ export const DocumentConfigButton = (props: { document: DocumentEType }) => {
   return (
     <Popover open={configOpen} onOpenChange={setConfigOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="w-6 h-6">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="w-6 h-6"
+          data-testid="document-config-button"
+        >
           <SettingsIcon className="size-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="bottom" align="start">
+      <PopoverContent
+        side="bottom"
+        align="start"
+        className="w-80 max-h-[calc(100vh-6rem)] overflow-y-auto"
+      >
         <DocumentConfigForm
           config={document.config}
           onSubmit={(data: any) => {

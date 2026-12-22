@@ -75,35 +75,58 @@ export const DocumentPlayer = () => {
   };
 
   const refreshSpeech = async () => {
-    if (speech) {
-      await EnjoyApp.speeches.delete(speech.id);
-      setSpeech(null);
+    if (speeching) return;
+    try {
+      // Read the persisted document so a just-saved model/voice/speed is
+      // always used, even if the in-memory document state is behind.
+      const latestDocument = await EnjoyApp.documents.findOne({
+        id: document.id,
+      });
+      const configuration =
+        latestDocument?.config?.tts || document.config.tts;
+      if (speech) {
+        await EnjoyApp.speeches.delete(speech.id);
+        setSpeech(null);
+      }
+      const existingSpeech = await EnjoyApp.speeches.findOne({
+        sourceId: document.id,
+        sourceType: "Document",
+        section,
+        segment: playingSegment.index,
+      });
+      if (existingSpeech) {
+        setSpeech(existingSpeech);
+        return;
+      }
+      await createSpeech(playingSegment, configuration);
+    } catch (err: any) {
+      toast.error(err.message);
     }
-    findOrCreateSpeech();
   };
 
-  const createSpeech = async (segment: { index: number; text: string }) => {
+  const createSpeech = async (
+    segment: { index: number; text: string },
+    configuration?: any
+  ) => {
     if (speeching) return;
     const { index, text } = segment;
 
     setSpeeching(true);
-    tts({
-      sourceId: document.id,
-      sourceType: "Document",
-      section,
-      segment: index,
-      text,
-      configuration: document.config.tts,
-    })
-      .then((res) => {
-        setSpeech(res);
-      })
-      .catch((err) => {
-        toast.error(err.message);
-      })
-      .finally(() => {
-        setSpeeching(false);
+    try {
+      const res = await tts({
+        sourceId: document.id,
+        sourceType: "Document",
+        section,
+        segment: index,
+        text,
+        configuration: configuration || document.config.tts,
       });
+      setSpeech(res);
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSpeeching(false);
+    }
   };
 
   useEffect(() => {
@@ -184,6 +207,7 @@ export const DocumentPlayer = () => {
         />
         <div className="flex justify-center space-x-4">
           <Button
+            data-testid="refresh-speech-button"
             data-tooltip-content={t("refreshSpeech")}
             data-tooltip-place="bottom"
             data-tooltip-id="global-tooltip"
