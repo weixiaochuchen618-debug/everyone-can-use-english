@@ -34,10 +34,28 @@ import {
   kokoroVoicesForModel,
   modelForLanguage,
 } from "@/shared/kokoro";
+import {
+  QWEN3_LANGUAGES,
+  QWEN3_MAX_TEXT_LENGTH,
+  QWEN3_MODEL,
+  getDefaultQwen3Voice,
+  qwen3VoicesForLanguage,
+} from "@/shared/qwen3";
 
 const LANGUAGE_LABELS: Record<string, string> = {
   "zh-CN": "中文（普通话）",
   "en-US": "English (US)",
+  "ja-JP": "日本語",
+  "ko-KR": "한국어",
+};
+
+type TtsEngine = "kokoro" | "qwen3";
+
+type Qwen3StatusInfo = {
+  available: boolean;
+  state?: string;
+  error?: string | null;
+  runtimeDir?: string;
 };
 
 type KokoroSegment = { text: string; startTime: number; endTime: number };
@@ -70,7 +88,7 @@ const splitTimelineWords = (text: string): string[] => {
 
 /**
  * Build an echogarden-style sentence/word timeline from the per-segment
- * timestamps reported by the local TTS worker.
+ * timestamps reported by the local TTS workers.
  */
 const buildTimeline = (
   segments: KokoroSegment[],
@@ -121,7 +139,7 @@ const buildTimeline = (
   return timeline;
 };
 
-const buildAudioName = (text: string): string => {
+const buildAudioName = (text: string, fallback = "语音"): string => {
   const firstLine = text
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -130,35 +148,94 @@ const buildAudioName = (text: string): string => {
   const chars = Array.from(compact);
   const limit = 24;
   const name = chars.slice(0, limit).join("");
-  return chars.length > limit ? `${name}…` : name || "Kokoro 语音";
+  return chars.length > limit ? `${name}…` : name || fallback;
 };
 
 export const AudioTtsDialog = () => {
   const { EnjoyApp } = useContext(AppSettingsProviderContext);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [engine, setEngine] = useState<TtsEngine>(() => {
+    try {
+      return window.localStorage.getItem("enjoy.tts.localEngine") === "qwen3"
+        ? "qwen3"
+        : "kokoro";
+    } catch {
+      return "kokoro";
+    }
+  });
   const [text, setText] = useState("");
   const [language, setLanguage] = useState("zh-CN");
-  const [voice, setVoice] = useState("zf_001");
+  const [voice, setVoice] = useState(() =>
+    engine === "qwen3" ? getDefaultQwen3Voice("zh-CN") : "zf_001"
+  );
   const [voiceTouched, setVoiceTouched] = useState(false);
   const [speed, setSpeed] = useState("1");
   const [generating, setGenerating] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [qwenStatus, setQwenStatus] = useState<Qwen3StatusInfo | null>(null);
+  const [qwenStatusLoading, setQwenStatusLoading] = useState(false);
   const [progress, setProgress] = useState<{
+    phase?: string;
     chunks: number;
     pieces: number;
   } | null>(null);
 
-  const model = modelForLanguage(language);
+  const isQwen = engine === "qwen3";
+  const model = isQwen ? QWEN3_MODEL : modelForLanguage(language);
+  const languageOptions = isQwen ? QWEN3_LANGUAGES : KOKORO_LANGUAGES;
   const voicesForLanguage = useMemo(
-    () => kokoroVoicesForModel(model, language),
-    [model, language]
+    () =>
+      isQwen
+        ? qwen3VoicesForLanguage(language)
+        : kokoroVoicesForModel(model, language),
+    [isQwen, model, language]
   );
+  const maxTextLength = isQwen ? QWEN3_MAX_TEXT_LENGTH : KOKORO_MAX_TEXT_LENGTH;
 
   const textLength = text.trim().length;
-  const tooLong = text.length > KOKORO_MAX_TEXT_LENGTH;
+  const tooLong = text.length > maxTextLength;
+  const qwenReady = Boolean(qwenStatus?.available) && !qwenStatusLoading;
+
+  useEffect(() => {
+    if (!open || !isQwen) return;
+    let cancelled = false;
+    setQwenStatusLoading(true);
+    EnjoyApp.qwen3
+      .getStatus()
+      .then((status) => {
+        if (!cancelled) setQwenStatus(status);
+      })
+      .catch((err: any) => {
+        if (!cancelled) {
+          setQwenStatus({
+            available: false,
+            error: err?.message || t("qwen3Tts.notInstalled"),
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setQwenStatusLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isQwen]);
 
   useEffect(() => {
     if (!open) return;
+    if (isQwen) {
+      EnjoyApp.qwen3.onProgress((value) => {
+        setProgress({
+          phase: value?.phase,
+          chunks: value?.chunk || 0,
+          pieces: value?.total || 0,
+        });
+      });
+      return () => {
+        EnjoyApp.qwen3.removeProgressListeners();
+      };
+    }
     EnjoyApp.kokoro.onProgress((value) => {
       setProgress({
         chunks: value?.chunks || 0,
@@ -168,29 +245,72 @@ export const AudioTtsDialog = () => {
     return () => {
       EnjoyApp.kokoro.removeProgressListeners();
     };
-  }, [open]);
+  }, [open, isQwen]);
+
+  const handleEngineChange = (value: TtsEngine) => {
+    if (value === engine) return;
+    setEngine(value);
+    try {
+      window.localStorage.setItem("enjoy.tts.localEngine", value);
+    } catch {}
+    setProgress(null);
+    const supported = value === "qwen3" ? QWEN3_LANGUAGES : KOKORO_LANGUAGES;
+    const nextLanguage = supported.includes(language) ? language : "zh-CN";
+    setLanguage(nextLanguage);
+    setVoiceTouched(false);
+    setVoice(
+      value === "qwen3"
+        ? getDefaultQwen3Voice(nextLanguage)
+        : getDefaultKokoroVoice(
+            modelForLanguage(nextLanguage),
+            nextLanguage
+          )
+    );
+  };
 
   const resetAutoLanguage = (value: string) => {
     if (voiceTouched) return;
-    const nextLanguage =
+    let nextLanguage =
       value.trim().length === 0
         ? "zh-CN"
         : /[\u3400-\u9fff]/.test(value)
         ? "zh-CN"
         : "en-US";
-    if (nextLanguage === language) return;
-    setLanguage(nextLanguage);
+    if (
+      isQwen &&
+      /[\u3040-\u30ff]/.test(value) &&
+      !/[\u3400-\u9fff]/.test(value)
+    ) {
+      nextLanguage = "ja-JP";
+    } else if (
+      isQwen &&
+      /[\uac00-\ud7af]/.test(value) &&
+      !/[\u3400-\u9fff]/.test(value)
+    ) {
+      nextLanguage = "ko-KR";
+    }
+    const supported = isQwen ? QWEN3_LANGUAGES : KOKORO_LANGUAGES;
+    const target = supported.includes(nextLanguage) ? nextLanguage : "zh-CN";
+    if (target === language) return;
+    setLanguage(target);
     setVoice(
-      getDefaultKokoroVoice(
-        modelForLanguage(nextLanguage),
-        nextLanguage
-      ) || kDefaultKokoroVoice(value)
+      isQwen
+        ? getDefaultQwen3Voice(target)
+        : getDefaultKokoroVoice(modelForLanguage(target), target) ||
+            kDefaultKokoroVoice(value)
     );
   };
 
   const handleLanguageChange = (nextLanguage: string) => {
     setLanguage(nextLanguage);
     setVoiceTouched(true);
+    if (isQwen) {
+      const candidates = qwen3VoicesForLanguage(nextLanguage);
+      if (candidates.length && !candidates.some((v) => v.value === voice)) {
+        setVoice(getDefaultQwen3Voice(nextLanguage));
+      }
+      return;
+    }
     const nextModel = modelForLanguage(nextLanguage);
     const candidates = kokoroVoicesForModel(nextModel, nextLanguage);
     if (candidates.length && !candidates.some((v) => v.value === voice)) {
@@ -207,17 +327,32 @@ export const AudioTtsDialog = () => {
   const handleGenerate = async () => {
     const content = text.trim();
     if (!content || tooLong || generating) return;
+    if (isQwen && !qwenReady) {
+      toast.error(qwenStatus?.error || t("qwen3Tts.notInstalled"));
+      return;
+    }
     setGenerating(true);
+    setCancelling(false);
     setProgress(null);
     try {
-      const result = await EnjoyApp.kokoro.synthesizeToFile({
-        text: content,
-        voice,
-        speed: parsedSpeed,
-        model,
-      });
+      let result: any;
+      if (isQwen) {
+        result = await EnjoyApp.qwen3.synthesizeToFile({
+          text: content,
+          voice,
+          language,
+          model: QWEN3_MODEL,
+        });
+      } else {
+        result = await EnjoyApp.kokoro.synthesizeToFile({
+          text: content,
+          voice,
+          speed: parsedSpeed,
+          model,
+        });
+      }
       const audio = await EnjoyApp.audios.create(result.filePath, {
-        name: buildAudioName(content),
+        name: buildAudioName(content, isQwen ? "千问3 语音" : "Kokoro 语音"),
         originalText: content,
         compressing: true,
       });
@@ -228,7 +363,7 @@ export const AudioTtsDialog = () => {
           metadata.duration || metadata.format?.duration || sourceDuration
         );
         const scale = finalDuration / sourceDuration;
-        const scaledSegments = (result.segments || []).map((segment) => ({
+        const scaledSegments = (result.segments || []).map((segment: any) => ({
           text: segment.text,
           startTime: segment.startTime * scale,
           endTime: segment.endTime * scale,
@@ -246,14 +381,14 @@ export const AudioTtsDialog = () => {
               originalText: content,
               timeline,
             },
-            engine: "kokoro",
+            engine: isQwen ? "qwen3" : "kokoro",
             model: result.model || model,
             language,
             state: "finished",
           });
         }
       } catch (err) {
-        console.warn("Failed to save Kokoro transcription timeline", err);
+        console.warn("Failed to save TTS transcription timeline", err);
       }
       toast.success(t("kokoroTts.saved"));
       setOpen(false);
@@ -262,16 +397,56 @@ export const AudioTtsDialog = () => {
       setProgress(null);
       navigate(`/audios/${audio.id}`);
     } catch (err: any) {
-      toast.error(err?.message || t("kokoroTts.failed"));
+      if (err?.code === "QWEN3_CANCELLED") {
+        toast.success(t("qwen3Tts.cancelled"));
+      } else {
+        toast.error(
+          err?.message || t(isQwen ? "qwen3Tts.failed" : "kokoroTts.failed")
+        );
+      }
     } finally {
       setGenerating(false);
+      setCancelling(false);
+    }
+  };
+
+  const handleCancelQwen = async () => {
+    if (cancelling) return;
+    setCancelling(true);
+    try {
+      await EnjoyApp.qwen3.cancel();
+    } catch {
+      setCancelling(false);
     }
   };
 
   const handleOpenChange = (value: boolean) => {
     if (generating) return;
     setOpen(value);
+    if (!value) setProgress(null);
   };
+
+  const progressText = (() => {
+    if (isQwen) {
+      if (!progress || progress.phase === "loading") {
+        return t("qwen3Tts.generatingLoading");
+      }
+      if (progress.chunks > 0 && progress.pieces > 1) {
+        return t("qwen3Tts.generatingChunks", {
+          chunks: progress.chunks,
+          pieces: progress.pieces,
+        });
+      }
+      return t("qwen3Tts.generating");
+    }
+    if (progress && progress.chunks > 0 && progress.pieces > 1) {
+      return t("kokoroTts.generatingChunks", {
+        chunks: progress.chunks,
+        pieces: progress.pieces,
+      });
+    }
+    return t("kokoroTts.generating");
+  })();
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -283,11 +458,57 @@ export const AudioTtsDialog = () => {
       </DialogTrigger>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>{t("kokoroTts.title")}</DialogTitle>
-          <DialogDescription>{t("kokoroTts.description")}</DialogDescription>
+          <DialogTitle>
+            {t(isQwen ? "qwen3Tts.title" : "kokoroTts.title")}
+          </DialogTitle>
+          <DialogDescription>
+            {t(isQwen ? "qwen3Tts.description" : "kokoroTts.description")}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>{t("kokoroTts.engineLabel")}</Label>
+            <Select
+              value={engine}
+              disabled={generating}
+              onValueChange={(value) => handleEngineChange(value as TtsEngine)}
+            >
+              <SelectTrigger data-testid="tts-engine-select">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="kokoro">
+                    {t("kokoroTts.engineKokoro")}
+                  </SelectItem>
+                  <SelectItem value="qwen3">
+                    {t("kokoroTts.engineQwen3")}
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {isQwen && (
+            <div
+              data-testid="qwen3-tts-status"
+              className={`rounded-md border px-3 py-2 text-xs leading-relaxed ${
+                qwenReady
+                  ? "text-muted-foreground bg-muted/40"
+                  : "border-destructive/50 text-destructive"
+              }`}
+            >
+              {qwenStatusLoading || !qwenStatus
+                ? t("qwen3Tts.checking")
+                : qwenReady
+                ? t("qwen3Tts.ready")
+                : `${t("qwen3Tts.notInstalled")}${
+                    qwenStatus.error ? ` ${qwenStatus.error}` : ""
+                  }`}
+            </div>
+          )}
+
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="kokoro-tts-text">{t("kokoroTts.textLabel")}</Label>
@@ -296,7 +517,7 @@ export const AudioTtsDialog = () => {
                   tooLong ? "text-destructive" : "text-muted-foreground"
                 }`}
               >
-                {text.length}/{KOKORO_MAX_TEXT_LENGTH}
+                {text.length}/{maxTextLength}
               </span>
             </div>
             <Textarea
@@ -316,7 +537,7 @@ export const AudioTtsDialog = () => {
             {tooLong && (
               <p className="text-xs text-destructive">
                 {t("kokoroTts.limitExceeded", {
-                  limit: KOKORO_MAX_TEXT_LENGTH,
+                  limit: maxTextLength,
                 })}
               </p>
             )}
@@ -335,7 +556,7 @@ export const AudioTtsDialog = () => {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {KOKORO_LANGUAGES.map((code) => (
+                    {languageOptions.map((code) => (
                       <SelectItem key={code} value={code}>
                         {LANGUAGE_LABELS[code] || code}
                       </SelectItem>
@@ -359,7 +580,7 @@ export const AudioTtsDialog = () => {
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
                   <SelectGroup>
-                    {voicesForLanguage.map((item) => (
+                    {voicesForLanguage.map((item: any) => (
                       <SelectItem key={item.value} value={item.value}>
                         {item.label}
                       </SelectItem>
@@ -370,29 +591,37 @@ export const AudioTtsDialog = () => {
             </div>
           </div>
 
-          <div className="flex items-end gap-3">
-            <div className="space-y-2 w-36">
-              <Label htmlFor="kokoro-tts-speed">{t("kokoroTts.speed")}</Label>
-              <Input
-                id="kokoro-tts-speed"
-                data-testid="kokoro-tts-speed"
-                type="number"
-                min={0.5}
-                max={2}
-                step={0.05}
-                value={speed}
-                disabled={generating}
-                onChange={(event) => setSpeed(event.target.value)}
-                onBlur={() => setSpeed(String(parsedSpeed))}
-              />
-            </div>
-            <p className="text-xs text-muted-foreground pb-2">
-              {t("kokoroTts.speedHint")}
+          {isQwen ? (
+            <p className="text-xs text-muted-foreground">
+              {t("qwen3Tts.speedNotSupported")}
             </p>
-          </div>
+          ) : (
+            <div className="flex items-end gap-3">
+              <div className="space-y-2 w-36">
+                <Label htmlFor="kokoro-tts-speed">
+                  {t("kokoroTts.speed")}
+                </Label>
+                <Input
+                  id="kokoro-tts-speed"
+                  data-testid="kokoro-tts-speed"
+                  type="number"
+                  min={0.5}
+                  max={2}
+                  step={0.05}
+                  value={speed}
+                  disabled={generating}
+                  onChange={(event) => setSpeed(event.target.value)}
+                  onBlur={() => setSpeed(String(parsedSpeed))}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground pb-2">
+                {t("kokoroTts.speedHint")}
+              </p>
+            </div>
+          )}
 
           <p className="text-xs text-muted-foreground">
-            {t("kokoroTts.modelInfo")}
+            {t(isQwen ? "qwen3Tts.modelInfo" : "kokoroTts.modelInfo")}
           </p>
 
           {generating && (
@@ -401,29 +630,35 @@ export const AudioTtsDialog = () => {
               data-testid="kokoro-tts-progress"
             >
               <LoaderIcon className="w-4 h-4 animate-spin" />
-              <span>
-                {progress && progress.chunks > 0 && progress.pieces > 1
-                  ? t("kokoroTts.generatingChunks", {
-                      chunks: progress.chunks,
-                      pieces: progress.pieces,
-                    })
-                  : t("kokoroTts.generating")}
-              </span>
+              <span>{progressText}</span>
             </div>
           )}
         </div>
 
         <DialogFooter>
-          <Button
-            variant="ghost"
-            disabled={generating}
-            onClick={() => setOpen(false)}
-          >
-            {t("cancel")}
-          </Button>
+          {generating && isQwen ? (
+            <Button
+              variant="ghost"
+              data-testid="qwen3-tts-cancel"
+              disabled={cancelling}
+              onClick={handleCancelQwen}
+            >
+              {t("qwen3Tts.cancel")}
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              disabled={generating}
+              onClick={() => setOpen(false)}
+            >
+              {t("cancel")}
+            </Button>
+          )}
           <Button
             data-testid="kokoro-tts-generate"
-            disabled={!textLength || tooLong || generating}
+            disabled={
+              !textLength || tooLong || generating || (isQwen && !qwenReady)
+            }
             onClick={handleGenerate}
           >
             {generating && <LoaderIcon className="w-4 h-4 mr-1 animate-spin" />}

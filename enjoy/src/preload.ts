@@ -35,6 +35,19 @@ const invokeKokoro = async (channel: string, ...args: any[]) => {
 };
 
 
+const invokeQwen3 = async (channel: string, ...args: any[]) => {
+  const result = await ipcRenderer.invoke(channel, ...args);
+  if (result && typeof result === "object" && "ok" in result) {
+    if (result.ok) return result.data;
+    const err: any = new Error(
+      result.error?.message || "Qwen3 local TTS request failed"
+    );
+    err.code = result.error?.code || "QWEN3_ERROR";
+    throw err;
+  }
+  return result;
+};
+
 const invokeVocabulary = async <T = any>(
   channel: string,
   ...args: any[]
@@ -584,6 +597,37 @@ contextBridge.exposeInMainWorld("__ENJOY_APP__", {
     },
     removeProgressListeners: () => {
       ipcRenderer.removeAllListeners("kokoro-progress");
+    },
+  },
+  qwen3: {
+    getStatus: () => invokeQwen3("qwen3-get-status"),
+    synthesize: (params: {
+      text: string;
+      voice?: string;
+      language?: string;
+      model?: string;
+    }) => invokeQwen3("qwen3-synthesize", params),
+    synthesizeToFile: (params: {
+      text: string;
+      voice?: string;
+      language?: string;
+      model?: string;
+    }) => invokeQwen3("qwen3-synthesize-to-file", params),
+    cancel: () => invokeQwen3("qwen3-cancel"),
+    onProgress: (
+      callback: (progress: {
+        requestId?: string;
+        phase?: string;
+        chunk?: number;
+        total?: number;
+      }) => void
+    ) => {
+      ipcRenderer.on("qwen3-progress", (_event, progress) =>
+        callback(progress)
+      );
+    },
+    removeProgressListeners: () => {
+      ipcRenderer.removeAllListeners("qwen3-progress");
     },
   },
   messages: {

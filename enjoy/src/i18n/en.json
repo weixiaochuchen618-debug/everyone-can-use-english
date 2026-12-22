@@ -1129,6 +1129,24 @@
     "generate": "Generate and save to audios",
     "limitExceeded": "Text is too long; max {{limit}} characters",
     "saved": "Speech generated and saved to your audio library",
+    "failed": "Speech synthesis failed",
+    "engineLabel": "Local engine",
+    "engineKokoro": "Kokoro (fast · lightweight)",
+    "engineQwen3": "Qwen3-TTS 0.6B (high quality · slow)"
+  },
+  "qwen3Tts": {
+    "title": "Text to speech (local Qwen3-TTS)",
+    "description": "Synthesize speech on this device with the local Qwen3-TTS 0.6B model (slower but more natural); the result is saved to your audio library automatically.",
+    "modelInfo": "Qwen3-TTS 0.6B CustomVoice · 24 kHz mono · 9 preset voices · offline synthesis; expect roughly 3–5× the audio duration in waiting time, long text is split into chunks automatically.",
+    "speedNotSupported": "The Qwen3 local engine does not support speed control. A Python process is started only when you generate and exits (freeing resources) when finished.",
+    "checking": "Checking local Qwen3 components…",
+    "ready": "Qwen3 local engine is ready (starts on demand and exits after use).",
+    "notInstalled": "Local Qwen3 engine is not installed or is missing components.",
+    "generatingLoading": "Loading the local Qwen3 model (about 3–20 s)…",
+    "generating": "Synthesizing locally with Qwen3 (slow, please wait)…",
+    "generatingChunks": "Synthesizing locally: chunk {{chunks}} of {{pieces}} (keep the window open)…",
+    "cancelled": "Qwen3 synthesis cancelled",
+    "cancel": "Cancel",
     "failed": "Speech synthesis failed"
   }
 }

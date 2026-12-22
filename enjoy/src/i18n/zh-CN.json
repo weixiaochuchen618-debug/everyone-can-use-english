@@ -1129,6 +1129,24 @@
     "generate": "生成并保存到音频库",
     "limitExceeded": "文本过长，单次最多 {{limit}} 个字符",
     "saved": "语音已生成并保存到音频库",
+    "failed": "语音合成失败",
+    "engineLabel": "本地引擎",
+    "engineKokoro": "Kokoro（快速 · 轻量）",
+    "engineQwen3": "千问3-TTS 0.6B（高质量 · 较慢）"
+  },
+  "qwen3Tts": {
+    "title": "文字转语音（千问3 本地）",
+    "description": "使用本机千问3-TTS 0.6B 模型合成语音（较慢但更自然），生成后自动保存为音频资源。",
+    "modelInfo": "Qwen3-TTS 0.6B CustomVoice · 24 kHz 单声道 · 9 个预设音色 · 本地离线合成；耗时约为音频时长的 3–5 倍，长文本会自动分段，请耐心等待。",
+    "speedNotSupported": "千问3 本地引擎不支持调节语速；仅在点击生成时临时启动进程，完成后自动关闭释放资源。",
+    "checking": "正在检查千问3本地组件…",
+    "ready": "千问3 本地引擎已就绪（按需启动、用完自动关闭，不常驻后台）。",
+    "notInstalled": "千问3本地引擎尚未安装或组件缺失。",
+    "generatingLoading": "正在加载千问3本地模型（约 3–20 秒）…",
+    "generating": "正在本地合成语音（千问3 较慢，请耐心等待）…",
+    "generatingChunks": "正在本地合成：第 {{chunks}} 段 / 共 {{pieces}} 段（请勿关闭窗口）…",
+    "cancelled": "已取消千问3语音合成",
+    "cancel": "取消合成",
     "failed": "语音合成失败"
   }
 }

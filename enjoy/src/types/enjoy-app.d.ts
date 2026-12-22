@@ -339,6 +339,75 @@ type EnjoyAppType = {
     ) => void;
     removeProgressListeners: () => void;
   };
+  qwen3: {
+    getStatus: () => Promise<{
+      available: boolean;
+      state: "ready" | "unavailable" | "busy";
+      engineName: string;
+      modelVersion: string;
+      workerVersion: string;
+      error: string | null;
+      runtimeDir: string;
+      pythonPath: string;
+      modelDir: string;
+      workerPath: string;
+      missing: string[];
+    }>;
+    synthesize: (params: {
+      text: string;
+      voice?: string;
+      language?: string;
+      model?: string;
+    }) => Promise<{
+      audio: Uint8Array;
+      samplingRate: number;
+      durationMs: number;
+      sizeBytes: number;
+      chunks: number;
+      voice: string;
+      model: string;
+      language: string;
+      characters: number;
+      engine: string;
+      segments: { text: string; startTime: number; endTime: number }[];
+      device?: string;
+      dtype?: string;
+      loadMs?: number;
+      synthMs?: number;
+    }>;
+    synthesizeToFile: (params: {
+      text: string;
+      voice?: string;
+      language?: string;
+      model?: string;
+    }) => Promise<{
+      filePath: string;
+      samplingRate: number;
+      durationMs: number;
+      sizeBytes: number;
+      chunks: number;
+      voice: string;
+      model: string;
+      language: string;
+      characters: number;
+      engine: string;
+      segments: { text: string; startTime: number; endTime: number }[];
+      device?: string;
+      dtype?: string;
+      loadMs?: number;
+      synthMs?: number;
+    }>;
+    cancel: () => Promise<boolean>;
+    onProgress: (
+      callback: (progress: {
+        requestId?: string;
+        phase?: string;
+        chunk?: number;
+        total?: number;
+      }) => void
+    ) => void;
+    removeProgressListeners: () => void;
+  };
   conversations: {
     findAll: (params: any) => Promise<ConversationType[]>;
     findOne: (params: any) => Promise<ConversationType>;

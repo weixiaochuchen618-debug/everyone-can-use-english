@@ -12,6 +12,7 @@ import { t } from "i18next";
 import { Client } from "./api";
 import engclawManager from "@main/engclaw/manager";
 import kokoroManager from "@main/kokoro/manager";
+import qwen3Manager from "@main/qwen3/manager";
 
 const logger = log.scope("main");
 
@@ -316,6 +317,9 @@ app.on("before-quit", () => {
   } catch (err) {}
   try {
     kokoroManager.shutdown();
+  } catch (err) {}
+  try {
+    qwen3Manager.shutdown();
   } catch (err) {}
   try {
     fs.emptyDirSync(settings.cachePath());

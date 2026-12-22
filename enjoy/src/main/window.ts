@@ -23,6 +23,7 @@ import { Waveform } from "./waveform";
 import echogarden from "./echogarden";
 import engclawManager from "./engclaw/manager";
 import kokoroManager from "./kokoro/manager";
+import qwen3Manager from "./qwen3/manager";
 import camdict from "./camdict";
 import dict from "./dict";
 import mdict from "./mdict";
@@ -101,6 +102,9 @@ main.init = async () => {
 
   // local Kokoro TTS engine (bundled offline, kokoro-worker)
   kokoroManager.registerIpcHandlers();
+
+  // optional local Qwen3-TTS 0.6B engine (one-shot Python process per request)
+  qwen3Manager.registerIpcHandlers();
 
   // AudibleProvider
   audibleProvider.registerIpcHandlers();
