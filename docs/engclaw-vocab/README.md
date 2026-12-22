@@ -33,6 +33,20 @@ All vocabulary cards and review logs are stored locally in each user's SQLite da
 data and no cloud sync are used. Downloaded dictionaries, audio files and user data are
 never bundled in this repository.
 
+## Update highlights (2026-12-22c)
+
+- Document settings popover is now scrollable and constrained to the viewport
+  (`w-80 max-h-[calc(100vh-6rem)] overflow-y-auto`); the Save button sits in a
+  sticky footer so it is always visible instead of being clipped below the window.
+- `DocumentConfigForm` merges stored document TTS values over the global TTS
+  config without mutating props, covering older documents with no `tts` block.
+- “Refresh speech” (`DocumentPlayer.refreshSpeech`) now reads the latest persisted
+  document config, deletes the old Speech row and regenerates with the saved
+  engine/model/voice/speed (1.5×) instead of a stale in-memory config.
+- E2E `enjoy/tests/kokoro/e2e-kokoro-tts.mjs`: 50/50 (adds document flow: save
+  button visible inside the window, `af_bella` + speed 1.5 persisted, refresh
+  replaces old speech, new audio shorter at 1.5×).
+
 ## Update highlights (2026-12-22b)
 
 - Added **Kokoro-82M v1.0** ONNX (q8, 92,361,116 bytes) with **20 American English voices**
@@ -102,9 +116,12 @@ never bundled in this repository.
 
 ## Current release baseline
 
-- Version: `0.7.9-engclaw-vocab.20261222b` (previous frozen baseline: `0.7.9-engclaw-vocab.20261222`, then `0.7.9-engclaw-vocab.20261220`)
+- Version: `0.7.9-engclaw-vocab.20261222c` (previous frozen baselines: `0.7.9-engclaw-vocab.20261222b`, `0.7.9-engclaw-vocab.20261222`, `0.7.9-engclaw-vocab.20261220`)
 - Source baseline: upstream `v0.7.9` plus this fork's changes.
-- Latest update (2026-12-22b):
+- Latest update (2026-12-22c):
+  - Document settings popover scrolls within the window with a sticky Save button.
+  - Refresh speech reloads the persisted document config before regenerating, so new voice/model/speed applies.
+- Update (2026-12-22b):
   - Kokoro v1.0 English model + 20 American English voices (Chinese stays on v1.1-zh, 100 voices).
   - TTS speed control (0.5×–2.0×) in settings/conversation/document TTS; legacy config auto-migration.
   - Voice dropdown remains scoped to language/model; English (US) = 20 v1.0 voices, 普通话 = 100 voices.
@@ -112,8 +129,9 @@ never bundled in this repository.
   - Bundled offline Kokoro-82M v1.1-zh local TTS (audio page generation + global TTS engine).
   - Audio page "Text to Speech" dialog saves generated audio with sentence/word timeline.
 - Accepted results:
-  - 2026-12-22b: Kokoro TTS E2E 41/41 packaged / 41/41 installed; typecheck unchanged (13 pre-existing errors, no new); old baselines 7/7 OK.
-  - 2026-12-22: Kokoro TTS E2E 25/25 packaged / 25/25 installed; typecheck unchanged (13 pre-existing errors, no new); vocabulary unit 7/7.
+  - 2026-12-22c: Kokoro TTS + document E2E 50/50 packaged / 50/50 installed; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
+  - 2026-12-22b: Kokoro TTS E2E 41/41 packaged / 41/41 installed; typecheck unchanged (13 pre-existing errors, no new); vocabulary unit 7/7.
+  - 2026-12-22: Kokoro TTS E2E 25/25 packaged / 25/25 installed; typecheck unchanged (13 pre-existing errors, no new).
   - 2026-12-20: play-mode recording & full-text assessment E2E 14/14 packaged / 14/14 installed.
   - 2026-12-19 rounds: dictionary audio 19/19, Range regression 21/21, no-community/navigation 23/23, AI channels 32/32, context window 27/27.
   - 2026-12-16 vocabulary baseline: unit 7/7, migration 90/90, API 118/118, offline vocabulary E2E 75/75, media panel 6/6, review-card lookup 11/11, Engclaw regression 7/7.
