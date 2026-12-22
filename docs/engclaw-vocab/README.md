@@ -28,10 +28,39 @@ based on upstream tag `v0.7.9`, adding two local-first features:
      chat read-aloud via `useSpeech` / `Speech.generate`, with 0.5×–2.0× speed control;
    - voice lists stay scoped to the selected language/model (English US 20, Mandarin 100).
 
+4. **Optional local Qwen3-TTS 0.6B engine** (not bundled; runtime + model provisioned per user under `%APPDATA%\Enjoy\qwen3-tts`):
+   - audio page "Text to Speech" dialog adds a **local engine** selector: `Kokoro (fast · lightweight)`
+     (default) or `Qwen3-TTS 0.6B (high quality · slow)`;
+   - a one-shot Python sidecar (`qwen3-worker/qwen3_worker.py`) starts only when you click
+     generate: it loads Qwen3-TTS 0.6B CustomVoice, splits text into sentence chunks, writes a
+     24 kHz WAV with per-chunk timestamps and exits — no daemon or idle GPU/RAM usage;
+   - 9 preset voices (Vivian/Serena/Uncle_Fu/Dylan/Eric in Chinese incl. Beijing/Sichuan
+     accents, Ryan/Aiden English, Ono_Anna Japanese, Sohee Korean) scoped by language;
+     generated audio + `engine=qwen3` transcription timeline are saved to the audio library;
+     progress and cancel are supported, and the last selected engine is remembered.
+
 All vocabulary cards and review logs are stored locally in each user's SQLite database
 (`Documents/EnjoyLibrary/<userId>/enjoy_database.sqlite`). No `localStorage` vocabulary
 data and no cloud sync are used. Downloaded dictionaries, audio files and user data are
 never bundled in this repository.
+
+## Update highlights (2026-12-22d)
+
+- Added optional **Qwen3-TTS 0.6B CustomVoice** local engine for the audio page "Text to
+  Speech" dialog. Runtime (Python 3.11 venv with torch 2.7.1+cu126, qwen-tts 0.1.1, ~5.1GB)
+  and model weights (2.33GB) live under `%APPDATA%\Enjoy\qwen3-tts` and are **not** part of
+  the installer; Kokoro remains the bundled default and the existing global TTS engine.
+- One-shot execution: each request spawns `qwen3_worker.py`, synthesizes sentence chunks
+  (<=60 CJK chars / <=200 Latin chars, 150ms gaps) on CUDA bfloat16 (CPU float32 fallback),
+  returns a 24 kHz PCM16 WAV + per-chunk segment timestamps, then exits and frees GPU memory.
+  `qwen3-get-status` is a pure filesystem check; cancel and app quit kill the child and clean
+  temp files. Status returns to `ready` after each synthesis.
+- Audio dialog UX: local engine select, readiness banner (`Qwen3 local engine is ready`),
+  language-scoped voices (4 languages, 9 voices), no speed control for Qwen3, loading/chunk
+  progress text, cancel button while generating, and persistent last-engine choice.
+- E2E `enjoy/tests/qwen3/e2e-qwen3-tts.mjs`: 31/31 on packaged builds (runtime status, IPC
+  WAV/24 kHz/segments, one-shot release, dialog defaults/status/voice count, generation +
+  audio/transcription `engine=qwen3`, cancel cleanup); Kokoro regression E2E 50/50 unchanged.
 
 ## Update highlights (2026-12-22c)
 
@@ -108,6 +137,10 @@ never bundled in this repository.
   `enjoy/src/renderer/components/audios/audio-tts-dialog.tsx` — Kokoro manager, shared
   voice constants and the audios page TTS dialog.
 - `enjoy/tests/kokoro/` — Kokoro TTS packaged/installed E2E script.
+- `enjoy/src/main/qwen3/` + `enjoy/src/shared/qwen3.ts` +
+  `qwen3-worker/qwen3_worker.py` — optional Qwen3-TTS 0.6B manager, shared voice constants
+  and one-shot Python sidecar (runtime/model under `%APPDATA%\Enjoy\qwen3-tts`, not tracked).
+- `enjoy/tests/qwen3/` — Qwen3-TTS packaged/installed E2E script.
 - `engclaw-worker/` — Engclaw worker source, vendored packages, licenses and manifest.
 - `kokoro-worker/` — Kokoro runtime source/bundled `worker.cjs` (models and `worker.cjs`
   are not tracked); `kokoro-worker-deps/` holds build-only dependencies.
@@ -116,9 +149,13 @@ never bundled in this repository.
 
 ## Current release baseline
 
-- Version: `0.7.9-engclaw-vocab.20261222c` (previous frozen baselines: `0.7.9-engclaw-vocab.20261222b`, `0.7.9-engclaw-vocab.20261222`, `0.7.9-engclaw-vocab.20261220`)
+- Version: `0.7.9-engclaw-vocab.20261222d` (previous frozen baselines: `0.7.9-engclaw-vocab.20261222c`, `0.7.9-engclaw-vocab.20261222b`, `0.7.9-engclaw-vocab.20261222`, `0.7.9-engclaw-vocab.20261220`)
 - Source baseline: upstream `v0.7.9` plus this fork's changes.
-- Latest update (2026-12-22c):
+- Latest update (2026-12-22d):
+  - Optional local Qwen3-TTS 0.6B engine in the audio "Text to Speech" dialog (Kokoro stays default).
+  - One-shot Python sidecar per request: no background process and no idle GPU/RAM usage; status/loading/chunk progress and cancel supported.
+  - Runtime + model under `%APPDATA%\Enjoy\qwen3-tts` (~7.4GB, not in installer); audio saved with `engine=qwen3` transcription timeline.
+- Update (2026-12-22c):
   - Document settings popover scrolls within the window with a sticky Save button.
   - Refresh speech reloads the persisted document config before regenerating, so new voice/model/speed applies.
 - Update (2026-12-22b):
@@ -129,6 +166,7 @@ never bundled in this repository.
   - Bundled offline Kokoro-82M v1.1-zh local TTS (audio page generation + global TTS engine).
   - Audio page "Text to Speech" dialog saves generated audio with sentence/word timeline.
 - Accepted results:
+  - 2026-12-22d: Qwen3-TTS E2E 31/31 packaged / 31/31 installed; Kokoro regression 50/50; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
   - 2026-12-22c: Kokoro TTS + document E2E 50/50 packaged / 50/50 installed; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
   - 2026-12-22b: Kokoro TTS E2E 41/41 packaged / 41/41 installed; typecheck unchanged (13 pre-existing errors, no new); vocabulary unit 7/7.
   - 2026-12-22: Kokoro TTS E2E 25/25 packaged / 25/25 installed; typecheck unchanged (13 pre-existing errors, no new).
