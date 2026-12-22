@@ -19,17 +19,40 @@ based on upstream tag `v0.7.9`, adding two local-first features:
    - lookup popup / media translation panel / review-card cards support adding words with
      context; review-card examples and English definitions are clickable for lookup.
 3. **Bundled local Kokoro text-to-speech** (offline, no API key):
-   - Kokoro-82M v1.1-zh ONNX (q8) running in an Electron utility process (`kokoro-worker/`)
-     on the app's `onnxruntime-node`, with 103 voices (100 Mandarin + 3 English);
+   - two Kokoro-82M ONNX (q8) models running in an Electron utility process (`kokoro-worker/`)
+     on the app's `onnxruntime-node`: Chinese `kokoro/v1.1-zh` (100 Mandarin voices) and
+     English `kokoro/v1.0` (20 American English voices: 11 female `af_*`, 9 male `am_*`);
    - audios page "Text to Speech" dialog synthesizes locally and saves the result directly
      as an audio resource (compressed MP3 + original text + sentence/word timeline);
    - `Kokoro (本地)` is selectable as the global TTS engine in settings for document and
-     chat read-aloud via `useSpeech` / `Speech.generate`.
+     chat read-aloud via `useSpeech` / `Speech.generate`, with 0.5×–2.0× speed control;
+   - voice lists stay scoped to the selected language/model (English US 20, Mandarin 100).
 
 All vocabulary cards and review logs are stored locally in each user's SQLite database
 (`Documents/EnjoyLibrary/<userId>/enjoy_database.sqlite`). No `localStorage` vocabulary
 data and no cloud sync are used. Downloaded dictionaries, audio files and user data are
 never bundled in this repository.
+
+## Update highlights (2026-12-22b)
+
+- Added **Kokoro-82M v1.0** ONNX (q8, 92,361,116 bytes) with **20 American English voices**
+  (`af_heart`, `af_bella`, ... `am_santa`) alongside Chinese v1.1-zh; English now routes to
+  `kokoro/v1.0` (`af_heart` default) and Chinese stays on `kokoro/v1.1-zh` (`zf_001`).
+  `kokoro-worker` keeps one active model at a time (the library's voice directory is
+  module-global), overrides its hardcoded v1.1 voice catalog and accepts a `model` field.
+- Voice selection stays scoped to model + language: English (US) lists the 20 v1.0 voices,
+  Mandarin lists the 100 v1.1-zh voices; model/language/voice stay coupled in TTS settings,
+  conversation TTS and document config. The old 3 English voices (Maple/Sol/Vale) and
+  English (UK) are no longer listed.
+- TTS speed control (0.5×–2.0×, default 1.0×) in TTS settings, conversation TTS and
+  document config, persisted in `tts_config.speed` and passed through `useSpeech`,
+  `Speech.generate` and the audio Text-to-Speech dialog to the worker.
+- Legacy Kokoro configs (`kokoro/v1.1-zh` + `en-US` + `af_maple`) are normalized on load
+  to `kokoro/v1.0` + `en-US` + `af_heart` + speed 1.0, so existing installs use the new
+  American English voices without manual reconfiguration.
+- E2E `enjoy/tests/kokoro/e2e-kokoro-tts.mjs`: 41/41 on packaged and installed builds
+  (Chinese/English IPC models, speed halving duration, 20 English voices, 100 Chinese
+  voices, model/language coupling, legacy config migration).
 
 ## Update highlights (2026-12-22)
 
@@ -79,12 +102,17 @@ never bundled in this repository.
 
 ## Current release baseline
 
-- Version: `0.7.9-engclaw-vocab.20261222` (previous frozen baseline: `0.7.9-engclaw-vocab.20261220`)
+- Version: `0.7.9-engclaw-vocab.20261222b` (previous frozen baseline: `0.7.9-engclaw-vocab.20261222`, then `0.7.9-engclaw-vocab.20261220`)
 - Source baseline: upstream `v0.7.9` plus this fork's changes.
-- Latest update (2026-12-22):
+- Latest update (2026-12-22b):
+  - Kokoro v1.0 English model + 20 American English voices (Chinese stays on v1.1-zh, 100 voices).
+  - TTS speed control (0.5×–2.0×) in settings/conversation/document TTS; legacy config auto-migration.
+  - Voice dropdown remains scoped to language/model; English (US) = 20 v1.0 voices, 普通话 = 100 voices.
+- Previous update (2026-12-22):
   - Bundled offline Kokoro-82M v1.1-zh local TTS (audio page generation + global TTS engine).
   - Audio page "Text to Speech" dialog saves generated audio with sentence/word timeline.
 - Accepted results:
+  - 2026-12-22b: Kokoro TTS E2E 41/41 packaged / 41/41 installed; typecheck unchanged (13 pre-existing errors, no new); old baselines 7/7 OK.
   - 2026-12-22: Kokoro TTS E2E 25/25 packaged / 25/25 installed; typecheck unchanged (13 pre-existing errors, no new); vocabulary unit 7/7.
   - 2026-12-20: play-mode recording & full-text assessment E2E 14/14 packaged / 14/14 installed.
   - 2026-12-19 rounds: dictionary audio 19/19, Range regression 21/21, no-community/navigation 23/23, AI channels 32/32, context window 27/27.
@@ -113,7 +141,7 @@ as extra resources; if the worker binaries/models are absent, the app still runs
 remains the default pronunciation engine and online/Kokoro paths report a clear error
 when the local worker/model is missing).
 
-Kokoro local TTS worker (runtime copied into the installer, ~177MB with model + voices):
+Kokoro local TTS worker (runtime copied into the installer, ~280MB with both models + voices):
 
 ```bash
 # build tooling (not copied into the app): @uzen/kokoro-js, phonemizer, pinyin-pro, esbuild
@@ -122,12 +150,20 @@ npm install --ignore-scripts
 cd ../kokoro-worker
 node build-worker.mjs    # writes worker.cjs; models/ and worker.cjs are gitignored
 
-# stage the model (Apache-2.0) at:
+# stage the Chinese model (Apache-2.0) at:
 # kokoro-worker/models/onnx-community/Kokoro-82M-v1.1-zh-ONNX/
 #   onnx/model_quantized.onnx  (127,356,597 bytes)
 #   tokenizer.json, tokenizer_config.json, config.json
-#   voices/*.bin               (103 voices, 522,240 bytes each)
+#   voices/*.bin               (100 Mandarin voices; the folder also may keep the 3 legacy
+#                               English packs af_maple/af_sol/bf_vale for old configs)
 # source: hexgrad/Kokoro-82M-v1.1-zh -> onnx-community/Kokoro-82M-v1.1-zh-ONNX
+#
+# stage the English model (Apache-2.0) at:
+# kokoro-worker/models/onnx-community/Kokoro-82M-v1.0-ONNX/
+#   onnx/model_quantized.onnx  (92,361,116 bytes)
+#   tokenizer.json, tokenizer_config.json, config.json
+#   voices/*.bin               (20 American English voices: 11 af_* + 9 am_*, 522,240 bytes each)
+# source: hexgrad/Kokoro-82M -> onnx-community/Kokoro-82M-v1.0-ONNX
 ```
 
 Build-machine note: `node_modules/ffmpeg-static/ffmpeg.exe` and
@@ -176,16 +212,18 @@ paths described in `docs/engclaw-vocab/vocabulary-cards-implementation-report.md
 - E2E harness scripts contain Windows-local fixture defaults for the original acceptance
   environment; adapt paths/fixtures for your machine.
 - Kokoro Mandarin phonemization is a community JS port (approximation of misaki v1.1);
-  rare polyphonic characters/proper nouns may be read incorrectly. Only 3 English voices
-  are bundled. Synthesis speed depends on CPU (~1× realtime on the release machine).
+  rare polyphonic characters/proper nouns may be read incorrectly. English uses Kokoro v1.0
+  with the 20 American English voices (no English UK or other v1.0 languages exposed; v1.0
+  official grades note some voices have small training data). Switching models reloads the
+  worker (~1–2s) and synthesis speed depends on CPU (~1× realtime on the release machine).
 
 ## License and credits
 
 - Upstream Enjoy is licensed under GPL-3.0 (see `LICENSE`).
 - Engclaw worker third-party/model licenses are documented in
   `engclaw-worker/THIRD_PARTY_LICENSES.md` and `engclaw-worker/MODEL_LICENSES.md`.
-- Kokoro-82M v1.1-zh model weights are Apache-2.0 (see `kokoro-worker/README.md` for
-  attribution); `phonemizer` bundles eSpeak NG data (GPLv3) — review obligations before
+- Kokoro-82M v1.1-zh / v1.0 model weights are Apache-2.0 (see `kokoro-worker/README.md`
+  for attribution); `phonemizer` bundles eSpeak NG data (GPLv3) — review obligations before
   redistributing installers publicly.
 - Model weights, espeak-ng assets, preset dictionaries and user audio/data are not part of
   this source repository.
