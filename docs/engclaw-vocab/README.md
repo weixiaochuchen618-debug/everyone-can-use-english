@@ -38,11 +38,36 @@ based on upstream tag `v0.7.9`, adding two local-first features:
      accents, Ryan/Aiden English, Ono_Anna Japanese, Sohee Korean) scoped by language;
      generated audio + `engine=qwen3` transcription timeline are saved to the audio library;
      progress and cancel are supported, and the last selected engine is remembered.
+5. **Text file import in the audio TTS dialog** (2026-12-22e):
+   - the "Text to Speech (local)" dialog accepts pasted text as before, and now also accepts
+     plain-text files dragged onto the text box or picked via the "Choose file…" button;
+   - a dashed highlight overlay ("Drop to import the text file") marks the drop target; file
+     drops elsewhere in the dialog/window are intercepted so Electron never navigates away;
+   - supported: `.txt/.text/.md/.markdown/.log/.csv/.tsv/.srt/.vtt/.json` (or `text/*`),
+     max 2 MB per file, UTF-8/UTF-16/GBK/Big5 decoding, multiple files joined in order;
+   - imported text is never silently truncated: over-limit content is filled as-is with the
+     existing limit warning and disabled generate button; unsupported/empty/too-large files
+     show a toast and keep the current text; language/voice auto-detection works as typing.
 
 All vocabulary cards and review logs are stored locally in each user's SQLite database
 (`Documents/EnjoyLibrary/<userId>/enjoy_database.sqlite`). No `localStorage` vocabulary
 data and no cloud sync are used. Downloaded dictionaries, audio files and user data are
 never bundled in this repository.
+
+## Update highlights (2026-12-22e)
+
+- Audio page "Text to Speech" dialog: the text box now supports importing plain-text files
+  by drag-and-drop (dashed highlight overlay) or via the "Choose file…" button, in addition
+  to pasting text directly.
+- Formats `.txt/.text/.md/.markdown/.log/.csv/.tsv/.srt/.vtt/.json` (or `text/*`, `application/json`),
+  up to 2 MB per file; UTF-8 with GBK/Big5 fallback and UTF-16 BOM support; multiple files
+  are joined in order; file drops outside the dropzone are neutralised at window level.
+- Over-limit files are not trimmed silently (existing red limit warning + disabled generate);
+  unsupported/empty/oversize files keep the current text and show an error toast; imported
+  text goes through the same auto language/voice detection as typing.
+- E2E `enjoy/tests/kokoro/e2e-kokoro-tts.mjs`: 62/62 on packaged and installed builds
+  (adds 12 import checks: highlight, UTF-8 drop, GBK decode, unsupported rejection, over-long
+  handling, file picker); Qwen3 E2E regression 31/31 unchanged.
 
 ## Update highlights (2026-12-22d)
 
@@ -136,7 +161,8 @@ never bundled in this repository.
 - `enjoy/src/main/kokoro/` + `enjoy/src/shared/kokoro.ts` +
   `enjoy/src/renderer/components/audios/audio-tts-dialog.tsx` — Kokoro manager, shared
   voice constants and the audios page TTS dialog.
-- `enjoy/tests/kokoro/` — Kokoro TTS packaged/installed E2E script.
+- `enjoy/tests/kokoro/` — Kokoro TTS packaged/installed E2E script (includes text-file
+  import checks since 2026-12-22e).
 - `enjoy/src/main/qwen3/` + `enjoy/src/shared/qwen3.ts` +
   `qwen3-worker/qwen3_worker.py` — optional Qwen3-TTS 0.6B manager, shared voice constants
   and one-shot Python sidecar (runtime/model under `%APPDATA%\Enjoy\qwen3-tts`, not tracked).
@@ -149,9 +175,12 @@ never bundled in this repository.
 
 ## Current release baseline
 
-- Version: `0.7.9-engclaw-vocab.20261222d` (previous frozen baselines: `0.7.9-engclaw-vocab.20261222c`, `0.7.9-engclaw-vocab.20261222b`, `0.7.9-engclaw-vocab.20261222`, `0.7.9-engclaw-vocab.20261220`)
+- Version: `0.7.9-engclaw-vocab.20261222e` (previous frozen baselines: `0.7.9-engclaw-vocab.20261222d`, `0.7.9-engclaw-vocab.20261222c`, `0.7.9-engclaw-vocab.20261222b`, `0.7.9-engclaw-vocab.20261222`, `0.7.9-engclaw-vocab.20261220`)
 - Source baseline: upstream `v0.7.9` plus this fork's changes.
-- Latest update (2026-12-22d):
+- Latest update (2026-12-22e):
+  - Audio TTS dialog text box accepts pasted text plus dragged plain-text files or "Choose file…" picker (highlight overlay, 2 MB limit, UTF-8/GBK/Big5/UTF-16, multi-file join).
+  - Unsupported/empty/oversize files keep existing text with a toast; over-limit text is not truncated silently; imported text auto-detects language/voice as typing; whole-window drop guard prevents navigation.
+- Update (2026-12-22d):
   - Optional local Qwen3-TTS 0.6B engine in the audio "Text to Speech" dialog (Kokoro stays default).
   - One-shot Python sidecar per request: no background process and no idle GPU/RAM usage; status/loading/chunk progress and cancel supported.
   - Runtime + model under `%APPDATA%\Enjoy\qwen3-tts` (~7.4GB, not in installer); audio saved with `engine=qwen3` transcription timeline.
@@ -166,6 +195,7 @@ never bundled in this repository.
   - Bundled offline Kokoro-82M v1.1-zh local TTS (audio page generation + global TTS engine).
   - Audio page "Text to Speech" dialog saves generated audio with sentence/word timeline.
 - Accepted results:
+  - 2026-12-22e: Kokoro TTS + text-file import E2E 62/62 packaged / 62/62 installed; Qwen3 E2E 31/31; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
   - 2026-12-22d: Qwen3-TTS E2E 31/31 packaged / 31/31 installed; Kokoro regression 50/50; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
   - 2026-12-22c: Kokoro TTS + document E2E 50/50 packaged / 50/50 installed; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
   - 2026-12-22b: Kokoro TTS E2E 41/41 packaged / 41/41 installed; typecheck unchanged (13 pre-existing errors, no new); vocabulary unit 7/7.
