@@ -8,9 +8,9 @@ import { KOKORO_MAX_TEXT_LENGTH } from "@/shared/kokoro";
 
 const logger = log.scope("kokoro");
 
-const MODEL_VERSION = "kokoro-82m-v1.1-zh-onnx-q8";
-const WORKER_VERSION = "kokoro-1.1-zh-enjoy-worker-1";
-const ENGINE_NAME = "Kokoro-82M v1.1-zh · 本地";
+const MODEL_VERSION = "kokoro-82m-v1.1-zh+v1.0-onnx-q8";
+const WORKER_VERSION = "kokoro-multi-enjoy-worker-1";
+const ENGINE_NAME = "Kokoro-82M v1.1-zh / v1.0 · 本地";
 const READY_TIMEOUT_MS = 60_000;
 const MIN_SPEED = 0.5;
 const MAX_SPEED = 2.0;
@@ -37,6 +37,8 @@ export type KokoroSynthesizeParams = {
   text: string;
   voice?: string;
   speed?: number;
+  /** "kokoro/v1.1-zh" (Chinese) or "kokoro/v1.0" (English). */
+  model?: string;
 };
 
 export type KokoroSegment = {
@@ -53,6 +55,7 @@ export type KokoroSynthesisResult = {
   sizeBytes: number;
   chunks: number;
   voice: string;
+  model: string;
   characters: number;
   engine: string;
   segments: KokoroSegment[];
@@ -394,6 +397,7 @@ class KokoroManager {
       sizeBytes: Number(msg.sizeBytes) || 0,
       chunks: Number(msg.chunks) || 0,
       voice: String(msg.voice || ""),
+      model: String(msg.model || ""),
       characters: Number(msg.characters) || 0,
       engine: "kokoro",
       segments: Array.isArray(msg.segments) ? msg.segments : [],
@@ -502,6 +506,8 @@ class KokoroManager {
     }
     const voice =
       typeof params?.voice === "string" ? params.voice.trim() : "";
+    const model =
+      typeof params?.model === "string" ? params.model.trim() : "";
     let speed = Number(params?.speed);
     if (!Number.isFinite(speed)) speed = 1;
     speed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, speed));
@@ -558,6 +564,7 @@ class KokoroManager {
           text,
           voice,
           speed,
+          model,
           outputPath,
           progress: true,
         });

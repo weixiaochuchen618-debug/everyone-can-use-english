@@ -27,7 +27,8 @@ import { GPT_PRESETS } from "@/constants";
 import {
   KOKORO_ENGINE,
   KOKORO_LANGUAGES,
-  KOKORO_MODEL,
+  modelForLanguage,
+  normalizeKokoroSpeed,
   resolveKokoroVoice,
 } from "@/shared/kokoro";
 
@@ -50,11 +51,13 @@ export default () => {
       const language = KOKORO_LANGUAGES.includes(ttsConfig?.language)
         ? ttsConfig.language
         : "zh-CN";
+      const model = modelForLanguage(language);
       return {
         engine,
-        model: KOKORO_MODEL,
-        voice: resolveKokoroVoice(ttsConfig?.voice, language),
+        model,
+        voice: resolveKokoroVoice(ttsConfig?.voice, language, model),
         language,
+        speed: normalizeKokoroSpeed(ttsConfig?.speed),
       };
     }
     return {
@@ -78,16 +81,14 @@ export default () => {
         : KOKORO_LANGUAGES.includes(defaults.language)
         ? defaults.language
         : "zh-CN";
+      const model = modelForLanguage(language);
       return {
         ...defaults,
         ...tts,
         engine,
         language,
-        model:
-          tts.model && String(tts.model).startsWith(KOKORO_ENGINE)
-            ? tts.model
-            : KOKORO_MODEL,
-        voice: resolveKokoroVoice(tts.voice, language),
+        model,
+        voice: resolveKokoroVoice(tts.voice, language, model),
       };
     }
     return {

@@ -82,6 +82,7 @@ export const ChatList = (props: {
               model: ttsConfig.model,
               voice: ttsConfig.voice,
               language: ttsConfig.language,
+              speed: ttsConfig.speed,
               ...agent.config.tts,
             },
           }
@@ -96,6 +97,7 @@ export const ChatList = (props: {
               model: ttsConfig.model,
               voice: ttsConfig.voice,
               language: ttsConfig.language,
+              speed: ttsConfig.speed,
             },
           };
     return {

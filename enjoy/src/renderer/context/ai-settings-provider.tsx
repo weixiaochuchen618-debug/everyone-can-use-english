@@ -15,6 +15,12 @@ import {
   type LlmProviderCatalog,
 } from "@renderer/lib/llm-providers";
 import { WHISPER_MODELS } from "@/constants";
+import {
+  KOKORO_ENGINE,
+  modelForLanguage,
+  normalizeKokoroSpeed,
+  resolveKokoroVoice,
+} from "@/shared/kokoro";
 import log from "electron-log/renderer";
 
 const logger = log.scope("ai-settings-provider.tsx");
@@ -139,6 +145,30 @@ export const AISettingsProvider = ({
         language: learningLanguage,
       };
       EnjoyApp.userSettings.set(UserSettingKeyEnum.TTS_CONFIG, config);
+    }
+    if (config?.engine === KOKORO_ENGINE) {
+      // Migrate legacy Kokoro configs: old builds only had v1.1-zh, so an
+      // English selection was stored as v1.1-zh + af_maple/af_sol/bf_vale.
+      // Route English to the v1.0 model (20 American English voices) now.
+      const rawLanguage = config.language;
+      const language =
+        rawLanguage === "en-US" || rawLanguage === "en-GB"
+          ? "en-US"
+          : "zh-CN";
+      const model = modelForLanguage(language);
+      const voice = resolveKokoroVoice(config.voice, language, model);
+      const speed = normalizeKokoroSpeed(config.speed);
+      if (
+        config.language !== language ||
+        config.model !== model ||
+        config.voice !== voice ||
+        config.speed !== speed
+      ) {
+        config = { ...config, language, model, voice, speed };
+        EnjoyApp.userSettings
+          .set(UserSettingKeyEnum.TTS_CONFIG, config)
+          .catch(() => {});
+      }
     }
     setTtsConfig(config);
   };

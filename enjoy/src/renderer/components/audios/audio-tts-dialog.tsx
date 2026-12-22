@@ -27,18 +27,17 @@ import {
 } from "@renderer/components/ui";
 import { AppSettingsProviderContext } from "@renderer/context";
 import {
-  KOKORO_DEFAULT_VOICE_BY_LANGUAGE,
   KOKORO_LANGUAGES,
   KOKORO_MAX_TEXT_LENGTH,
-  KOKORO_MODEL,
-  KOKORO_VOICES,
+  getDefaultKokoroVoice,
   kDefaultKokoroVoice,
+  kokoroVoicesForModel,
+  modelForLanguage,
 } from "@/shared/kokoro";
 
 const LANGUAGE_LABELS: Record<string, string> = {
   "zh-CN": "中文（普通话）",
   "en-US": "English (US)",
-  "en-GB": "English (UK)",
 };
 
 type KokoroSegment = { text: string; startTime: number; endTime: number };
@@ -149,9 +148,10 @@ export const AudioTtsDialog = () => {
     pieces: number;
   } | null>(null);
 
+  const model = modelForLanguage(language);
   const voicesForLanguage = useMemo(
-    () => KOKORO_VOICES.filter((item) => item.language === language),
-    [language]
+    () => kokoroVoicesForModel(model, language),
+    [model, language]
   );
 
   const textLength = text.trim().length;
@@ -181,19 +181,20 @@ export const AudioTtsDialog = () => {
     if (nextLanguage === language) return;
     setLanguage(nextLanguage);
     setVoice(
-      KOKORO_DEFAULT_VOICE_BY_LANGUAGE[nextLanguage] ||
-        kDefaultKokoroVoice(value)
+      getDefaultKokoroVoice(
+        modelForLanguage(nextLanguage),
+        nextLanguage
+      ) || kDefaultKokoroVoice(value)
     );
   };
 
   const handleLanguageChange = (nextLanguage: string) => {
     setLanguage(nextLanguage);
     setVoiceTouched(true);
-    const candidates = KOKORO_VOICES.filter(
-      (item) => item.language === nextLanguage
-    );
+    const nextModel = modelForLanguage(nextLanguage);
+    const candidates = kokoroVoicesForModel(nextModel, nextLanguage);
     if (candidates.length && !candidates.some((v) => v.value === voice)) {
-      setVoice(candidates[0].value);
+      setVoice(getDefaultKokoroVoice(nextModel, nextLanguage));
     }
   };
 
@@ -213,6 +214,7 @@ export const AudioTtsDialog = () => {
         text: content,
         voice,
         speed: parsedSpeed,
+        model,
       });
       const audio = await EnjoyApp.audios.create(result.filePath, {
         name: buildAudioName(content),
@@ -245,7 +247,7 @@ export const AudioTtsDialog = () => {
               timeline,
             },
             engine: "kokoro",
-            model: KOKORO_MODEL,
+            model: result.model || model,
             language,
             state: "finished",
           });

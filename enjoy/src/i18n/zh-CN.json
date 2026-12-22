@@ -887,7 +887,9 @@
     "engine": "语音引擎",
     "model": "语音模型",
     "voice": "语音音色",
-    "language": "TTS 语言"
+    "language": "TTS 语言",
+    "speed": "语速（倍速）",
+    "speedHint": "0.5×–2.0×，默认 1.0×，数值越大语速越快"
   },
   "chatMemberUpdated": "聊天成员更新成功",
   "chatMemberRemoved": "聊天成员移除成功",
@@ -1110,7 +1112,7 @@
       "DB_ERROR": "数据库错误，请重试"
     }
   },
-  "kokoroTtsDescription": "使用随应用内置的 Kokoro-82M 本地模型合成语音，无需 API Key，可离线使用。",
+  "kokoroTtsDescription": "使用随应用内置的本地 Kokoro 模型合成语音：中文用 v1.1-zh（100 个中文音色），英文用 v1.0（20 个美式英语音色）；无需 API Key，可离线使用。",
   "kokoroTts": {
     "button": "文字转语音",
     "title": "文字转语音（本地）",
@@ -1121,7 +1123,7 @@
     "voice": "音色",
     "speed": "语速（倍速）",
     "speedHint": "0.5×–2.0×，默认 1.0×",
-    "modelInfo": "Kokoro-82M v1.1-zh · 24 kHz 单声道 · 离线本地合成；较长文本会自动分段，耗时随之增加。",
+    "modelInfo": "中文 Kokoro-82M v1.1-zh（100 音色）· 英文 Kokoro-82M v1.0（20 个美式英语音色）· 24 kHz 单声道 · 离线本地合成；较长文本会自动分段，耗时随之增加。",
     "generating": "正在本地合成语音…",
     "generatingChunks": "正在本地合成语音：第 {{chunks}} 段（共约 {{pieces}} 段）…",
     "generate": "生成并保存到音频库",

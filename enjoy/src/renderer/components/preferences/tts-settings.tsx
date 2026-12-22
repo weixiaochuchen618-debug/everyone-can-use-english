@@ -14,6 +14,12 @@ const ttsConfigSchema = z.object({
       model: z.string().min(1),
       language: z.string().min(1),
       voice: z.string().min(1),
+      speed: z.preprocess((value) => {
+        if (value === "" || value === null || value === undefined)
+          return undefined;
+        const n = Number(value);
+        return Number.isFinite(n) ? n : undefined;
+      }, z.number().min(0.5).max(2).optional()),
     }),
   }),
 });

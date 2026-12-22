@@ -559,12 +559,17 @@ contextBridge.exposeInMainWorld("__ENJOY_APP__", {
   },
   kokoro: {
     getStatus: () => invokeKokoro("kokoro-get-status"),
-    synthesize: (params: { text: string; voice?: string; speed?: number }) =>
-      invokeKokoro("kokoro-synthesize", params),
+    synthesize: (params: {
+      text: string;
+      voice?: string;
+      speed?: number;
+      model?: string;
+    }) => invokeKokoro("kokoro-synthesize", params),
     synthesizeToFile: (params: {
       text: string;
       voice?: string;
       speed?: number;
+      model?: string;
     }) => invokeKokoro("kokoro-synthesize-to-file", params),
     onProgress: (
       callback: (progress: {

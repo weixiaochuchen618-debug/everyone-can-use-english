@@ -887,7 +887,9 @@
     "engine": "TTS 引擎",
     "model": "TTS Model",
     "voice": "TTS Voice",
-    "language": "TTS Language"
+    "language": "TTS Language",
+    "speed": "Speed (×)",
+    "speedHint": "0.5×–2.0×, default 1.0×; larger is faster"
   },
   "chatMemberUpdated": "Chat member updated successfully",
   "chatMemberRemoved": "Chat member removed successfully",
@@ -1110,7 +1112,7 @@
       "DB_ERROR": "Database error. Please try again."
     }
   },
-  "kokoroTtsDescription": "Use the bundled local Kokoro-82M model to synthesize speech offline; no API key required.",
+  "kokoroTtsDescription": "Use the bundled local Kokoro models to synthesize speech offline: Chinese uses v1.1-zh (100 Chinese voices) and English uses v1.0 (20 American English voices); no API key required.",
   "kokoroTts": {
     "button": "Text to Speech",
     "title": "Text to speech (local)",
@@ -1121,7 +1123,7 @@
     "voice": "Voice",
     "speed": "Speed (×)",
     "speedHint": "0.5×–2.0×, default 1.0×",
-    "modelInfo": "Kokoro-82M v1.1-zh · 24 kHz mono · offline on-device synthesis; long text is split into chunks automatically.",
+    "modelInfo": "Chinese: Kokoro-82M v1.1-zh (100 voices) · English: Kokoro-82M v1.0 (20 American English voices) · 24 kHz mono · offline on-device synthesis; long text is split into chunks automatically.",
     "generating": "Synthesizing locally…",
     "generatingChunks": "Synthesizing locally: chunk {{chunks}} of ~{{pieces}}…",
     "generate": "Generate and save to audios",

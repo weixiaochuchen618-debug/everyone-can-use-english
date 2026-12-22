@@ -15,6 +15,23 @@ import {
   SelectItem,
 } from "@renderer/components/ui";
 import { LANGUAGES } from "@/constants";
+import {
+  KOKORO_DEFAULT_SPEED,
+  KOKORO_MODEL_V10,
+  KOKORO_MODEL_V11,
+  KOKORO_SPEED_MAX,
+  KOKORO_SPEED_MIN,
+  getDefaultKokoroVoice,
+  languageForModel,
+  modelForLanguage,
+  normalizeKokoroSpeed,
+} from "@/shared/kokoro";
+
+const modelLabel = (model?: string): string => {
+  if (model === KOKORO_MODEL_V11) return "kokoro/v1.1-zh (中文)";
+  if (model === KOKORO_MODEL_V10) return "kokoro/v1.0 (English US)";
+  return model || "";
+};
 
 export const ConversationFormTTS = (props: {
   form: ReturnType<typeof useForm>;
@@ -26,6 +43,7 @@ export const ConversationFormTTS = (props: {
   const currentModel = form.watch("configuration.tts.model") as string;
   const currentVoice = form.watch("configuration.tts.voice") as string;
   const provider = ttsProviders?.[engine];
+  const voicesByModel = Boolean(provider?.voicesByModel);
   const languageOptions =
     Array.isArray(provider?.languages) && provider.languages.length
       ? LANGUAGES.filter((lang: any) => provider.languages.includes(lang.code))
@@ -37,6 +55,63 @@ export const ConversationFormTTS = (props: {
   useEffect(() => {
     const p = ttsProviders?.[engine];
     if (!p) return;
+    if (p.voicesByModel) {
+      // Kokoro: language determines the model (zh-CN -> v1.1-zh, en-US -> v1.0).
+      const languages: string[] = Array.isArray(p.languages)
+        ? p.languages
+        : [];
+      let nextLanguage = form.getValues(
+        "configuration.tts.language"
+      ) as string;
+      if (languages.length && !languages.includes(nextLanguage)) {
+        nextLanguage = languages[0];
+        form.setValue("configuration.tts.language", nextLanguage, {
+          shouldValidate: true,
+          shouldDirty: true,
+        });
+      }
+      const nextModel = modelForLanguage(nextLanguage);
+      if (form.getValues("configuration.tts.model") !== nextModel) {
+        form.setValue("configuration.tts.model", nextModel, {
+          shouldValidate: true,
+          shouldDirty: true,
+        });
+      }
+      if ((p.configurable || []).includes("speed")) {
+        const currentSpeed = form.getValues("configuration.tts.speed");
+        if (
+          currentSpeed === undefined ||
+          currentSpeed === null ||
+          currentSpeed === "" ||
+          !Number.isFinite(Number(currentSpeed))
+        ) {
+          form.setValue("configuration.tts.speed", KOKORO_DEFAULT_SPEED, {
+            shouldValidate: true,
+            shouldDirty: true,
+          });
+        }
+      }
+      const voices = Array.isArray(p.voices) ? p.voices : [];
+      const currentVoiceValue = form.getValues(
+        "configuration.tts.voice"
+      ) as string;
+      const valid = voices.some(
+        (v: any) =>
+          typeof v === "object" &&
+          v?.value === currentVoiceValue &&
+          v?.model === nextModel &&
+          v?.language === nextLanguage
+      );
+      if (!valid) {
+        form.setValue(
+          "configuration.tts.voice",
+          getDefaultKokoroVoice(nextModel, nextLanguage),
+          { shouldValidate: true, shouldDirty: true }
+        );
+      }
+      return;
+    }
+
     const models: string[] = Array.isArray(p.models) ? p.models : [];
     const current = form.getValues("configuration.tts.model") as string;
     if (models.length && !models.includes(current)) {
@@ -80,7 +155,21 @@ export const ConversationFormTTS = (props: {
         );
       }
     }
-  }, [engine, language]);
+    if ((p.configurable || []).includes("speed")) {
+      const currentSpeed = form.getValues("configuration.tts.speed");
+      if (
+        currentSpeed === undefined ||
+        currentSpeed === null ||
+        currentSpeed === "" ||
+        !Number.isFinite(Number(currentSpeed))
+      ) {
+        form.setValue("configuration.tts.speed", KOKORO_DEFAULT_SPEED, {
+          shouldValidate: true,
+          shouldDirty: true,
+        });
+      }
+    }
+  }, [engine, language, currentModel]);
 
   const currentVoiceLabel = (() => {
     if (!currentVoice) return undefined;
@@ -102,6 +191,22 @@ export const ConversationFormTTS = (props: {
     }
     return currentVoice;
   })();
+
+  const voiceSource =
+    (engine === "enjoyai"
+      ? ttsProviders.enjoyai.voices[String(currentModel || "").split("/")[0]]
+      : provider?.voices) || [];
+  const voiceOptions = Array.isArray(voiceSource)
+    ? voiceSource.filter((voice: any) => {
+        if (typeof voice === "string") return true;
+        if (provider?.voicesByModel && voice?.model !== currentModel)
+          return false;
+        return voice?.language === language;
+      })
+    : [];
+  const supportsSpeed = Boolean(
+    (provider?.configurable || []).includes("speed")
+  );
 
   return (
     <>
@@ -144,14 +249,28 @@ export const ConversationFormTTS = (props: {
             <FormItem>
               <FormLabel>{t("models.conversation.ttsModel")}</FormLabel>
               <Select
-                onValueChange={field.onChange}
+                onValueChange={(value) => {
+                  field.onChange(value);
+                  if (voicesByModel) {
+                    const nextLanguage = languageForModel(value);
+                    form.setValue("configuration.tts.language", nextLanguage, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    });
+                    form.setValue(
+                      "configuration.tts.voice",
+                      getDefaultKokoroVoice(value, nextLanguage),
+                      { shouldValidate: true, shouldDirty: true }
+                    );
+                  }
+                }}
                 defaultValue={field.value}
                 value={field.value}
               >
                 <FormControl>
                   <SelectTrigger>
                     <SelectValue placeholder={t("selectTtsModel")}>
-                      {currentModel || undefined}
+                      {modelLabel(currentModel) || undefined}
                     </SelectValue>
                   </SelectTrigger>
                 </FormControl>
@@ -161,7 +280,7 @@ export const ConversationFormTTS = (props: {
                       ?.models || []
                   ).map((model: string) => (
                     <SelectItem key={model} value={model}>
-                      {model}
+                      {modelLabel(model)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -182,7 +301,21 @@ export const ConversationFormTTS = (props: {
             <FormItem>
               <FormLabel>{t("models.conversation.ttsLanguage")}</FormLabel>
               <Select
-                onValueChange={field.onChange}
+                onValueChange={(value) => {
+                  field.onChange(value);
+                  if (voicesByModel) {
+                    const nextModel = modelForLanguage(value);
+                    form.setValue("configuration.tts.model", nextModel, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    });
+                    form.setValue(
+                      "configuration.tts.voice",
+                      getDefaultKokoroVoice(nextModel, value),
+                      { shouldValidate: true, shouldDirty: true }
+                    );
+                  }
+                }}
                 defaultValue={field.value}
                 value={field.value}
               >
@@ -226,34 +359,57 @@ export const ConversationFormTTS = (props: {
                     </SelectValue>
                   </SelectTrigger>
                 </FormControl>
-                <SelectContent>
-                  {(
-                    (form.watch("configuration.tts.engine") === "enjoyai"
-                      ? ttsProviders.enjoyai.voices[
-                          form.watch("configuration.tts.model").split("/")[0]
-                        ]
-                      : ttsProviders[form.watch("configuration.tts.engine")]
-                          .voices) || []
-                  ).map((voice: any) => {
-                    if (typeof voice === "string") {
-                      return (
-                        <SelectItem key={voice} value={voice}>
-                          <span className="capitalize">{voice}</span>
-                        </SelectItem>
-                      );
-                    } else if (
-                      voice.language ===
-                      form.watch("configuration.tts.language")
-                    ) {
-                      return (
-                        <SelectItem key={voice.value} value={voice.value}>
-                          <span className="capitalize">{voice.label}</span>
-                        </SelectItem>
-                      );
-                    }
-                  })}
+                <SelectContent className="max-h-72">
+                  {voiceOptions.map((voice: any) =>
+                    typeof voice === "string" ? (
+                      <SelectItem key={voice} value={voice}>
+                        <span className="capitalize">{voice}</span>
+                      </SelectItem>
+                    ) : (
+                      <SelectItem key={voice.value} value={voice.value}>
+                        <span className="capitalize">{voice.label}</span>
+                      </SelectItem>
+                    )
+                  )}
                 </SelectContent>
               </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
+
+      {supportsSpeed && (
+        <FormField
+          control={form.control}
+          name="configuration.tts.speed"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t("tts.speed")}</FormLabel>
+              <FormControl>
+                <Input
+                  data-testid="conversation-tts-speed-input"
+                  type="number"
+                  min={KOKORO_SPEED_MIN}
+                  max={KOKORO_SPEED_MAX}
+                  step={0.05}
+                  value={field.value ?? ""}
+                  onChange={(event) =>
+                    field.onChange(
+                      event.target.value === ""
+                        ? undefined
+                        : Number(event.target.value)
+                    )
+                  }
+                  onBlur={() => {
+                    field.onBlur();
+                    field.onChange(normalizeKokoroSpeed(field.value));
+                  }}
+                />
+              </FormControl>
+              <p className="text-xs text-muted-foreground">
+                {t("tts.speedHint")}
+              </p>
               <FormMessage />
             </FormItem>
           )}

@@ -6,7 +6,7 @@ import { useContext } from "react";
 import OpenAI from "openai";
 import * as sdk from "microsoft-cognitiveservices-speech-sdk";
 import { t } from "i18next";
-import { KOKORO_ENGINE, KOKORO_MODEL } from "@/shared/kokoro";
+import { KOKORO_ENGINE } from "@/shared/kokoro";
 
 export const useSpeech = () => {
   const { EnjoyApp, webApi, user, apiUrl, learningLanguage } = useContext(
@@ -34,6 +34,7 @@ export const useSpeech = () => {
         text: params.text,
         voice,
         speed: configuration?.speed,
+        model,
       });
       const bytes = result.audio;
       buffer = bytes.buffer.slice(
@@ -43,10 +44,7 @@ export const useSpeech = () => {
       type = "audio/wav";
       speechConfig = {
         engine: KOKORO_ENGINE,
-        model:
-          model && String(model).startsWith(KOKORO_ENGINE)
-            ? model
-            : KOKORO_MODEL,
+        model: result.model || model,
         voice: result.voice,
       };
     } else if (String(model || "").match(/^(openai|tts-)/)) {

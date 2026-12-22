@@ -301,6 +301,7 @@ type EnjoyAppType = {
       text: string;
       voice?: string;
       speed?: number;
+      model?: string;
     }) => Promise<{
       audio: Uint8Array;
       samplingRate: number;
@@ -308,6 +309,7 @@ type EnjoyAppType = {
       sizeBytes: number;
       chunks: number;
       voice: string;
+      model: string;
       characters: number;
       engine: string;
     }>;
@@ -315,6 +317,7 @@ type EnjoyAppType = {
       text: string;
       voice?: string;
       speed?: number;
+      model?: string;
     }) => Promise<{
       filePath: string;
       samplingRate: number;
@@ -322,6 +325,7 @@ type EnjoyAppType = {
       sizeBytes: number;
       chunks: number;
       voice: string;
+      model: string;
       characters: number;
       engine: string;
       segments: { text: string; startTime: number; endTime: number }[];

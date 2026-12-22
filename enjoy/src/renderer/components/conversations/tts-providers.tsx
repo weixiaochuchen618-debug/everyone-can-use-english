@@ -2,7 +2,7 @@ import { t } from "i18next";
 import {
   KOKORO_ENGINE,
   KOKORO_LANGUAGES,
-  KOKORO_MODEL,
+  KOKORO_MODELS,
   KOKORO_VOICES,
 } from "@/shared/kokoro";
 
@@ -742,10 +742,12 @@ export const TTS_PROVIDERS: { [key: string]: any } = {
   [KOKORO_ENGINE]: {
     name: "Kokoro (本地)",
     description: t("kokoroTtsDescription"),
-    models: [KOKORO_MODEL],
+    models: KOKORO_MODELS,
     voices: KOKORO_VOICES,
     languages: KOKORO_LANGUAGES,
-    configurable: ["model", "language", "voice"],
+    // Voice entries are scoped to a model (Chinese v1.1-zh vs English v1.0).
+    voicesByModel: true,
+    configurable: ["model", "language", "voice", "speed"],
   },
   openai: {
     name: "OpenAI",

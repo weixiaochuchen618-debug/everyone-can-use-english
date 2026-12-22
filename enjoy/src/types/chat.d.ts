@@ -83,6 +83,8 @@ type TtsConfigType = {
   model: string;
   language: string;
   voice: string;
+  /** Speaking rate (0.5–2.0, default 1) for engines that support it. */
+  speed?: number;
   [key: string]: any;
 };
 

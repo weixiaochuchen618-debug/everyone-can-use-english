@@ -92,6 +92,7 @@ const ChatMemberSetting = (props: {
             model: ttsConfig.model,
             voice: ttsConfig.voice,
             language: ttsConfig.language,
+            speed: ttsConfig.speed,
           },
         },
       })

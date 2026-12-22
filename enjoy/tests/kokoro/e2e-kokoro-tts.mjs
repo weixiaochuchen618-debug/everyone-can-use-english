@@ -121,12 +121,14 @@ try {
       text: "你好，这是本地 Kokoro 语音合成接口测试。",
       voice: "zf_001",
       speed: 1,
+      model: "kokoro/v1.1-zh",
     });
     const bytes = res.audio instanceof Uint8Array ? res.audio : new Uint8Array(res.audio);
     return {
       header: String.fromCharCode(...bytes.slice(0, 4)),
       size: bytes.length,
       voice: res.voice,
+      model: res.model,
       samplingRate: res.samplingRate,
       durationMs: res.durationMs,
       chunks: res.chunks,
@@ -134,6 +136,7 @@ try {
   });
   console.log("zh synth", JSON.stringify(zh));
   check("ipc zh: wav RIFF header", zh.header === "RIFF", zh.header);
+  check("ipc zh: model is v1.1-zh", zh.model === "kokoro/v1.1-zh", zh.model);
   check("ipc zh: sampling rate 24000", zh.samplingRate === 24000, `${zh.samplingRate}`);
   check("ipc zh: duration > 1.5s", zh.durationMs > 1500, `${zh.durationMs}`);
   check("ipc zh: voice resolved", zh.voice === "zf_001", zh.voice);
@@ -142,21 +145,49 @@ try {
   const en = await page.evaluate(async () => {
     const res = await window.__ENJOY_APP__.kokoro.synthesize({
       text: "Hello, this is a local Kokoro voice test.",
-      voice: "af_maple",
+      voice: "af_heart",
       speed: 1.1,
+      model: "kokoro/v1.0",
     });
     const bytes = res.audio instanceof Uint8Array ? res.audio : new Uint8Array(res.audio);
     return {
       header: String.fromCharCode(...bytes.slice(0, 4)),
       size: bytes.length,
       voice: res.voice,
+      model: res.model,
       durationMs: res.durationMs,
     };
   });
   console.log("en synth", JSON.stringify(en));
   check("ipc en: wav RIFF header", en.header === "RIFF", en.header);
   check("ipc en: duration > 1.2s", en.durationMs > 1200, `${en.durationMs}`);
-  check("ipc en: voice resolved", en.voice === "af_maple", en.voice);
+  check("ipc en: voice resolved", en.voice === "af_heart", en.voice);
+  check("ipc en: model is v1.0", en.model === "kokoro/v1.0", en.model);
+
+  const speedTest = await page.evaluate(async () => {
+    const text = "Hello, this is a local speed test.";
+    const normal = await window.__ENJOY_APP__.kokoro.synthesize({
+      text,
+      voice: "af_heart",
+      speed: 1,
+      model: "kokoro/v1.0",
+    });
+    const fast = await window.__ENJOY_APP__.kokoro.synthesize({
+      text,
+      voice: "af_heart",
+      speed: 2,
+      model: "kokoro/v1.0",
+    });
+    return { normal: normal.durationMs, fast: fast.durationMs };
+  });
+  console.log("speed synth", JSON.stringify(speedTest));
+  check(
+    "ipc: speed=2 shortens audio to about half",
+    speedTest.normal > 800 &&
+      speedTest.fast < speedTest.normal * 0.65 &&
+      speedTest.fast > speedTest.normal * 0.4,
+    JSON.stringify(speedTest)
+  );
 
   // ---------- 2) Audios page: generate & save as Audio ----------
   await page.evaluate(() => {
@@ -305,8 +336,83 @@ try {
     voice: selectedVoice,
   }));
   check("settings: engine switched to Kokoro", /Kokoro/.test(selectedEngine), selectedEngine);
-  check("settings: model auto-set to kokoro/v1.1-zh", selectedModel.includes("kokoro/v1.1-zh"), selectedModel);
-  check("settings: voice auto-set to a Kokoro voice", /Maple|Vale|Sol|中文/.test(selectedVoice), selectedVoice);
+  check("settings: English (US) auto-selects Kokoro v1.0 model", selectedModel.includes("kokoro/v1.0"), selectedModel);
+  check("settings: voice auto-set to a Kokoro voice", /Heart|Maple|Vale|Sol|中文/.test(selectedVoice), selectedVoice);
+
+  // Voice list stays scoped to the selected model/language (v1.0: 20 US voices).
+  await comboboxes.nth(3).click();
+  await page.waitForTimeout(400);
+  const voiceOptionCount = await page.getByRole("option").count();
+  const voiceOptionLabels = await page.getByRole("option").allInnerTexts();
+  check(
+    "settings: English (US) lists the 20 v1.0 American English voices",
+    voiceOptionCount === 20 &&
+      voiceOptionLabels.every((label) => /English \(US\)/.test(label)),
+    `${voiceOptionCount} ${JSON.stringify(voiceOptionLabels)}`
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+
+  // Switching language switches to that language's model/default voice and
+  // scopes the voice list accordingly (普通话 -> v1.1-zh, 100 Chinese voices).
+  await comboboxes.nth(2).click();
+  await page.getByRole("option", { name: "普通话" }).first().click();
+  await page.waitForTimeout(600);
+  const zhModel = await comboboxes.nth(1).innerText();
+  const zhVoice = await comboboxes.nth(3).innerText();
+  check("settings: 普通话 switches model to kokoro/v1.1-zh", zhModel.includes("kokoro/v1.1-zh"), zhModel);
+  check("settings: 普通话 switches to default Chinese voice", /中文女声 001/.test(zhVoice), zhVoice);
+  await comboboxes.nth(3).click();
+  await page.waitForTimeout(400);
+  const zhOptionCount = await page.getByRole("option").count();
+  check("settings: 普通话 lists the 100 Chinese Kokoro voices", zhOptionCount === 100, String(zhOptionCount));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+
+  await comboboxes.nth(2).click();
+  await page
+    .getByRole("option", { name: "English (United States)" })
+    .first()
+    .click();
+  await page.waitForTimeout(600);
+  const backToEnModel = await comboboxes.nth(1).innerText();
+  const backToEnVoice = await comboboxes.nth(3).innerText();
+  check("settings: switching back to English (US) restores v1.0 model", backToEnModel.includes("kokoro/v1.0"), backToEnModel);
+  check("settings: switching back to English (US) restores default voice", /English \(US\) · Heart/.test(backToEnVoice), backToEnVoice);
+
+  // Selecting the v1.1-zh model explicitly switches language + default voice.
+  await comboboxes.nth(1).click();
+  await page.getByRole("option", { name: /kokoro\/v1\.1-zh/ }).first().click();
+  await page.waitForTimeout(600);
+  const modelSwitchLang = await comboboxes.nth(2).innerText();
+  const modelSwitchVoice = await comboboxes.nth(3).innerText();
+  check(
+    "settings: choosing v1.1-zh model switches language/voice to Chinese",
+    /普通话/.test(modelSwitchLang) && /中文女声 001/.test(modelSwitchVoice),
+    `${modelSwitchLang} / ${modelSwitchVoice}`
+  );
+  await comboboxes.nth(1).click();
+  await page.getByRole("option", { name: /kokoro\/v1\.0/ }).first().click();
+  await page.waitForTimeout(600);
+  const modelBackLang = await comboboxes.nth(2).innerText();
+  const modelBackVoice = await comboboxes.nth(3).innerText();
+  check(
+    "settings: choosing v1.0 model switches language/voice to English (US)",
+    /English \(United States\)/.test(modelBackLang) &&
+      /English \(US\) · Heart/.test(modelBackVoice),
+    `${modelBackLang} / ${modelBackVoice}`
+  );
+
+  const speedInput = row.locator('[data-testid="tts-speed-input"]');
+  await speedInput.waitFor({ state: "visible", timeout: 10000 });
+  const defaultSpeed = await speedInput.inputValue();
+  check("settings: speed input defaults to 1", Number(defaultSpeed) === 1, defaultSpeed);
+  await speedInput.fill("1.4");
+  await speedInput.blur();
+  await page.waitForTimeout(200);
+  const filledSpeed = await speedInput.inputValue();
+  check("settings: speed input accepts 1.4", Number(filledSpeed) === 1.4, filledSpeed);
+
   await row.getByRole("button", { name: /^(Save|保存)$/ }).click();
   const savedConfig = await waitFor(
     "tts config saved",
@@ -319,8 +425,43 @@ try {
     15000
   );
   console.log("saved tts_config", JSON.stringify(savedConfig));
-  check("settings: kokoro config persisted", savedConfig.engine === "kokoro" && savedConfig.model === "kokoro/v1.1-zh", JSON.stringify(savedConfig));
-  check("settings: persisted voice is a Kokoro voice", ["af_maple", "af_sol", "bf_vale", "zf_001"].includes(savedConfig.voice) || /^(zf|zm)_\d{3}$/.test(savedConfig.voice), savedConfig.voice);
+  check("settings: kokoro config persisted as v1.0", savedConfig.engine === "kokoro" && savedConfig.model === "kokoro/v1.0", JSON.stringify(savedConfig));
+  check("settings: persisted voice is a Kokoro voice", ["af_heart", "af_bella", "zf_001"].includes(savedConfig.voice) || /^(zf|zm)_\d{3}$/.test(savedConfig.voice), savedConfig.voice);
+  check("settings: persisted voice matches English (US) default", savedConfig.voice === "af_heart", savedConfig.voice);
+  check("settings: speed persisted as 1.4", Math.abs(Number(savedConfig.speed) - 1.4) < 0.001, JSON.stringify(savedConfig));
+
+  // A stored legacy Kokoro config (v1.1-zh + en-US + old English voice) must
+  // auto-migrate to v1.0 / 20 American English voices on the next app load.
+  await page.evaluate(async () => {
+    await window.__ENJOY_APP__.userSettings.set("tts_config", {
+      engine: "kokoro",
+      model: "kokoro/v1.1-zh",
+      language: "en-US",
+      voice: "af_maple",
+    });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.__ENJOY_APP__), null, {
+    timeout: 30000,
+  });
+  const migratedConfig = await waitFor(
+    "legacy kokoro tts_config migrated",
+    async () => {
+      const cfg = await page.evaluate(() =>
+        window.__ENJOY_APP__.userSettings.get("tts_config")
+      );
+      return cfg && cfg.model === "kokoro/v1.0" ? cfg : null;
+    },
+    15000
+  );
+  console.log("migrated tts_config", JSON.stringify(migratedConfig));
+  check(
+    "settings: legacy kokoro config migrates to v1.0 / af_heart",
+    migratedConfig.language === "en-US" &&
+      migratedConfig.voice === "af_heart" &&
+      Number(migratedConfig.speed) === 1,
+    JSON.stringify(migratedConfig)
+  );
 } catch (err) {
   exitCode = 1;
   failures.push("unhandled");

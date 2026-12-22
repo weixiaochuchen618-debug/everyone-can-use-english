@@ -3,13 +3,20 @@
  *
  * Runs inside an Electron utilityProcess (or plain Node for self-tests).
  *
+ * Bundled models:
+ *   kokoro/v1.1-zh  -> onnx-community/Kokoro-82M-v1.1-zh-ONNX (100 Chinese voices)
+ *   kokoro/v1.0     -> onnx-community/Kokoro-82M-v1.0-ONNX (20 American English voices)
+ *
+ * @uzen/kokoro-js keeps a single module-global voice directory, so only one
+ * model is kept loaded at a time; switching models reloads and resets it.
+ *
  * Protocol (JSON messages over parentPort):
- *   in:  { type: "synthesize", requestId, text, voice?, speed?, outputPath }
+ *   in:  { type: "synthesize", requestId, text, voice?, speed?, model?, outputPath }
  *   in:  { type: "ping", requestId }
  *   out: { type: "ready", engine, workerVersion, voices, initMs, samplingRate, ort }
  *   out: { type: "fatal", code, message }
- *   out: { type: "progress", requestId, chunks }
- *   out: { type: "result", requestId, outputPath, samplingRate, durationMs, sizeBytes, chunks, voice, characters }
+ *   out: { type: "progress", requestId, chunks, pieces }
+ *   out: { type: "result", requestId, outputPath, samplingRate, durationMs, sizeBytes, chunks, voice, model, characters, segments }
  *   out: { type: "error", requestId, code, message }
  */
 import { KokoroTTS } from "@uzen/kokoro-js";
@@ -21,15 +28,31 @@ import { ortVersion } from "onnxruntime-node";
 const ROOT =
   process.env.ENJOY_KOKORO_ROOT || path.resolve(__dirname, "..");
 const MODELS_ROOT = path.join(ROOT, "models");
-const MODEL_ID = "onnx-community/Kokoro-82M-v1.1-zh-ONNX";
-const MODEL_DIR = path.join(MODELS_ROOT, MODEL_ID);
-const VOICES_DIR = path.join(MODEL_DIR, "voices");
-const MODEL_FILE = path.join(MODEL_DIR, "onnx", "model_quantized.onnx");
+const MODEL_V11 = "kokoro/v1.1-zh";
+const MODEL_V10 = "kokoro/v1.0";
+const MODEL_CONFIG: Record<
+  string,
+  { repo: string; voices: string; defaultVoice: string; label: string }
+> = {
+  [MODEL_V11]: {
+    repo: "onnx-community/Kokoro-82M-v1.1-zh-ONNX",
+    voices: "zh",
+    defaultVoice: "zf_001",
+    label: "Kokoro-82M v1.1-zh",
+  },
+  [MODEL_V10]: {
+    repo: "onnx-community/Kokoro-82M-v1.0-ONNX",
+    voices: "en-US",
+    defaultVoice: "af_heart",
+    label: "Kokoro-82M v1.0",
+  },
+};
+const DEFAULT_MODEL = MODEL_V11;
 const SAMPLING_RATE = 24000;
 const MAX_TEXT_LENGTH = 5000;
 const CHUNK_GAP_SECONDS = 0.15;
-const WORKER_VERSION = "kokoro-1.1-zh-enjoy-worker-1";
-const ENGINE_NAME = "Kokoro-82M v1.1-zh · 本地";
+const WORKER_VERSION = "kokoro-multi-enjoy-worker-1";
+const ENGINE_NAME = "Kokoro-82M v1.1-zh / v1.0 · 本地";
 
 const parentPort = (process as any).parentPort;
 const hasParentPort = Boolean(parentPort);
@@ -54,31 +77,54 @@ class KokoroWorkerError extends Error {
   }
 }
 
-let tts: any = null;
+let activeModelId: string | null = null;
+let activeTts: any = null;
+let loading: { modelId: string; promise: Promise<any> } | null = null;
 let initPromise: Promise<void> | null = null;
 let ready = false;
 
-async function init(): Promise<void> {
-  if (tts) return;
+function isChinese(text: string): boolean {
+  return /[\u3400-\u9fff]/.test(text || "");
+}
+
+function resolveModelId(input?: any): string {
+  const raw = typeof input === "string" ? input.trim() : "";
+  if (!raw) return DEFAULT_MODEL;
+  if (MODEL_CONFIG[raw]) return raw;
+  for (const [id, cfg] of Object.entries(MODEL_CONFIG)) {
+    if (cfg.repo === raw) return id;
+  }
+  throw new KokoroWorkerError("MODEL_NOT_FOUND", `未知的 Kokoro 模型: ${raw}`);
+}
+
+function defaultModelForText(text: string): string {
+  return isChinese(text) ? MODEL_V11 : MODEL_V10;
+}
+
+async function loadModel(modelId: string): Promise<any> {
+  const config = MODEL_CONFIG[modelId];
+  const modelDir = path.join(MODELS_ROOT, config.repo);
+  const modelFile = path.join(modelDir, "onnx", "model_quantized.onnx");
+  const voicesDir = path.join(modelDir, "voices");
   const required = [
-    MODEL_FILE,
-    path.join(MODEL_DIR, "tokenizer.json"),
-    path.join(MODEL_DIR, "tokenizer_config.json"),
-    VOICES_DIR,
+    modelFile,
+    path.join(modelDir, "tokenizer.json"),
+    path.join(modelDir, "tokenizer_config.json"),
+    voicesDir,
   ];
   for (const file of required) {
     if (!fs.existsSync(file)) {
       throw new KokoroWorkerError(
         "MODEL_MISSING",
-        `Kokoro 模型资源缺失: ${path.relative(ROOT, file)}`
+        `Kokoro 模型资源缺失 (${modelId}): ${path.relative(ROOT, file)}`
       );
     }
   }
-  const modelStat = fs.statSync(MODEL_FILE);
+  const modelStat = fs.statSync(modelFile);
   if (modelStat.size < 50 * 1024 * 1024) {
     throw new KokoroWorkerError(
       "MODEL_INVALID",
-      `Kokoro 模型文件不完整: ${MODEL_FILE}`
+      `Kokoro 模型文件不完整 (${modelId}): ${modelFile}`
     );
   }
 
@@ -86,16 +132,67 @@ async function init(): Promise<void> {
   env.allowRemoteModels = false;
   env.allowLocalModels = true;
 
-  const started = Date.now();
-  tts = await KokoroTTS.from_pretrained(MODEL_ID, {
+  const tts = await KokoroTTS.from_pretrained(config.repo, {
     dtype: "q8",
     device: "cpu",
-    voicePath: VOICES_DIR,
+    voicePath: voicesDir,
   } as any);
-  const voices = Object.keys((tts as any).voices || {});
-  if (!voices.length) {
-    throw new KokoroWorkerError("MODEL_INVALID", "Kokoro 音色资源为空");
+
+  const voiceNames = fs
+    .readdirSync(voicesDir)
+    .filter((name) => name.endsWith(".bin"))
+    .map((name) => name.slice(0, -4));
+  if (!voiceNames.length) {
+    throw new KokoroWorkerError(
+      "MODEL_INVALID",
+      `Kokoro 音色资源为空 (${modelId})`
+    );
   }
+
+  // @uzen/kokoro-js ships a hard-coded voice catalog for v1.1-zh only.
+  // Replace it with the packaged voices of this model so v1.0 American
+  // English voices (af_heart, am_michael, ...) are accepted as well.
+  Object.defineProperty(tts, "voices", {
+    value: Object.fromEntries(voiceNames.map((name) => [name, { name }])),
+    configurable: true,
+  });
+  (tts as any)._validate_voice = function (value: string) {
+    if (
+      !this.voices ||
+      !Object.prototype.hasOwnProperty.call(this.voices, value)
+    ) {
+      throw new Error(`Voice "${value}" not found in ${config.label}`);
+    }
+    // First character selects the phonemizer language ("a" English, "z" Chinese).
+    return value.at(0);
+  };
+
+  return tts;
+}
+
+async function ensureModel(modelId: string): Promise<any> {
+  if (activeTts && activeModelId === modelId) return activeTts;
+  if (loading && loading.modelId === modelId) return loading.promise;
+  const promise = loadModel(modelId)
+    .then((tts) => {
+      if (loading && loading.promise === promise) loading = null;
+      activeModelId = modelId;
+      activeTts = tts;
+      return tts;
+    })
+    .catch((err) => {
+      if (loading && loading.promise === promise) loading = null;
+      throw err;
+    });
+  loading = { modelId, promise };
+  return promise;
+}
+
+async function init(): Promise<void> {
+  if (ready) return;
+  const started = Date.now();
+  const tts = await ensureModel(DEFAULT_MODEL);
+  const voices = Object.keys((tts as any).voices || {});
   ready = true;
   post({
     type: "ready",
@@ -119,8 +216,8 @@ function ensureInit(): Promise<void> {
   return initPromise;
 }
 
-function pickDefaultVoice(text: string): string {
-  return /[\u3400-\u9fff]/.test(text) ? "zf_001" : "af_maple";
+function pickDefaultVoice(modelId: string): string {
+  return MODEL_CONFIG[modelId]?.defaultVoice || "zf_001";
 }
 
 /**
@@ -147,7 +244,7 @@ export function splitTextForTts(text: string): string[] {
 
   const pieces: string[] = [];
   for (const sentence of sentences) {
-    const limit = /[\u3400-\u9fff]/.test(sentence) ? 100 : 300;
+    const limit = isChinese(sentence) ? 100 : 300;
     let rest = sentence;
     while (rest.length > limit) {
       const window = rest.slice(0, limit + 1);
@@ -199,7 +296,8 @@ async function solidify(
   speed: number,
   outputPath: string,
   requestId: string,
-  emitProgress: boolean
+  emitProgress: boolean,
+  modelInput?: string
 ) {
   const cleanText = String(text ?? "").trim();
   if (!cleanText) {
@@ -212,15 +310,18 @@ async function solidify(
     );
   }
 
-  await ensureInit();
+  const modelId = modelInput
+    ? resolveModelId(modelInput)
+    : defaultModelForText(cleanText);
+  const tts = await ensureModel(modelId);
 
   const voices: Record<string, any> = (tts as any).voices || {};
   let chosenVoice = String(voice || "").trim();
-  if (!chosenVoice) chosenVoice = pickDefaultVoice(cleanText);
+  if (!chosenVoice) chosenVoice = pickDefaultVoice(modelId);
   if (!Object.prototype.hasOwnProperty.call(voices, chosenVoice)) {
     throw new KokoroWorkerError(
       "VOICE_NOT_FOUND",
-      `未找到音色 "${chosenVoice}"`
+      `模型 ${modelId} 未找到音色 "${chosenVoice}"`
     );
   }
 
@@ -308,6 +409,7 @@ async function solidify(
       sizeBytes: stat.size,
       chunks,
       voice: chosenVoice,
+      model: modelId,
       characters: cleanText.length,
       segments,
     };
@@ -331,7 +433,8 @@ async function handleSynthesize(msg: any) {
       msg.speed,
       msg.outputPath,
       requestId,
-      msg.progress !== false
+      msg.progress !== false,
+      msg.model
     );
     post({ type: "result", requestId, ...result });
   } catch (err: any) {
@@ -364,11 +467,12 @@ if (hasParentPort) {
     });
   });
 } else {
-  // CLI self-test: node worker.cjs <text> <voice> <speed> <outputPath>
-  const [text, voice, speed, outputPath] = process.argv.slice(2);
+  // CLI self-test:
+  //   node worker.cjs <text> <voice> <speed> <outputPath> [model]
+  const [text, voice, speed, outputPath, model] = process.argv.slice(2);
   if (!text || !outputPath) {
     console.error(
-      "usage: node worker.cjs <text> <voice> <speed> <outputPath>"
+      "usage: node worker.cjs <text> <voice> <speed> <outputPath> [model]"
     );
     process.exit(1);
   }
@@ -381,7 +485,8 @@ if (hasParentPort) {
         Number(speed || 1),
         outputPath,
         "cli",
-        false
+        false,
+        model
       );
       console.log(JSON.stringify({ ok: true, ...result }));
     } catch (err: any) {

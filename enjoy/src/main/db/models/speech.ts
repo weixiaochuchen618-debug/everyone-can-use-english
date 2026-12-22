@@ -206,10 +206,14 @@ export class Speech extends Model<Speech> {
         text,
         voice,
         speed,
+        model,
       });
       extname = ".wav";
       resolvedModel =
-        model && String(model).startsWith(KOKORO_ENGINE) ? model : KOKORO_MODEL;
+        result.model ||
+        (model && String(model).startsWith(KOKORO_ENGINE)
+          ? model
+          : KOKORO_MODEL);
       resolvedVoice = result.voice;
       buffer = Buffer.from(result.audio as Uint8Array);
     } else {

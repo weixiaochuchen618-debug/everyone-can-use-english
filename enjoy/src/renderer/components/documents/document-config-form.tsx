@@ -30,6 +30,7 @@ const documentConfigSchema = z.object({
       model: z.string(),
       voice: z.string(),
       language: z.string(),
+      speed: z.number().min(0.5).max(2).optional(),
     }),
   }),
 });

@@ -45,8 +45,11 @@ import {
   ConversationFormTTS,
 } from "@renderer/components";
 import {
+  KOKORO_DEFAULT_SPEED,
   KOKORO_ENGINE,
-  KOKORO_MODEL,
+  KOKORO_MODEL_V10,
+  modelForLanguage,
+  normalizeKokoroSpeed,
   resolveKokoroVoice,
 } from "@/shared/kokoro";
 
@@ -86,6 +89,12 @@ export const ConversationForm = (props: {
         engine: z.enum(["openai", "enjoyai", KOKORO_ENGINE]).default("enjoyai"),
         model: z.string().default("openai/tts-1"),
         voice: z.string(),
+        speed: z.preprocess((value) => {
+          if (value === "" || value === null || value === undefined)
+            return undefined;
+          const n = Number(value);
+          return Number.isFinite(n) ? n : undefined;
+        }, z.number().min(0.5).max(2).optional()),
         baseUrl: z.string().optional(),
       }),
     }),
@@ -143,18 +152,24 @@ export const ConversationForm = (props: {
     const engine = engineValid ? tts.engine : fallbackEngine;
     const language = tts.language || ttsConfig?.language || learningLanguage;
     if (engine === KOKORO_ENGINE) {
-      const kokoroLanguage = ["zh-CN", "en-US", "en-GB"].includes(language)
-        ? language
-        : "zh-CN";
+      const rawLanguage =
+        tts.language ||
+        (tts.model === KOKORO_MODEL_V10 ? "en-US" : ttsConfig?.language) ||
+        learningLanguage;
+      const kokoroLanguage =
+        rawLanguage === "en-US" || rawLanguage === "en-GB"
+          ? "en-US"
+          : "zh-CN";
+      const kokoroModel = modelForLanguage(kokoroLanguage);
       return {
         ...tts,
         engine,
-        language,
-        model:
-          tts.model && String(tts.model).startsWith(KOKORO_ENGINE)
-            ? tts.model
-            : KOKORO_MODEL,
-        voice: resolveKokoroVoice(tts.voice, kokoroLanguage),
+        language: kokoroLanguage,
+        model: kokoroModel,
+        voice: resolveKokoroVoice(tts.voice, kokoroLanguage, kokoroModel),
+        speed: normalizeKokoroSpeed(
+          tts.speed ?? ttsConfig?.speed ?? KOKORO_DEFAULT_SPEED
+        ),
       };
     }
     const defaultModel = engine === "enjoyai" ? "openai/tts-1" : "tts-1";
