@@ -48,11 +48,31 @@ based on upstream tag `v0.7.9`, adding two local-first features:
    - imported text is never silently truncated: over-limit content is filled as-is with the
      existing limit warning and disabled generate button; unsupported/empty/too-large files
      show a toast and keep the current text; language/voice auto-detection works as typing.
+6. **Sentence-level timeline for Qwen3-TTS** (2026-12-22f):
+   - Qwen3 synthesis keeps the original multi-sentence chunking (consecutive sentences packed
+     up to 60 CJK / 200 Latin chars per pass with 150 ms gaps) so prosody stays natural;
+   - after synthesis the main process aligns the rendered WAV with the sentence list via the
+     bundled echogarden DTW aligner (local eSpeak reference, no model downloads) and returns
+     per-sentence timeline segments for the transcription / audio training view;
+   - falls back to chunk-level timestamps when alignment times out, fails or the sentence
+     count mismatches; single-sentence single-chunk requests skip alignment; Kokoro unchanged.
 
 All vocabulary cards and review logs are stored locally in each user's SQLite database
 (`Documents/EnjoyLibrary/<userId>/enjoy_database.sqlite`). No `localStorage` vocabulary
 data and no cloud sync are used. Downloaded dictionaries, audio files and user data are
 never bundled in this repository.
+
+## Update highlights (2026-12-22f)
+
+- Qwen3-TTS audio keeps the original multi-sentence context chunking (natural prosody), while
+  the transcription timeline is refined to per-sentence entries by aligning the rendered WAV
+  with the sentence list using echogarden (`engine: "dtw"`, local eSpeak reference, offline).
+- Robust sentence splitting (missing spaces after `.`/`!`/`?`, quotes, decimals, abbreviations)
+  produces the `sentences` list returned by the Python sidecar; alignment returns sentence
+  start/end times (first/last word), falling back to chunk timestamps on timeout/mismatch/failure.
+- E2E `enjoy/tests/qwen3/e2e-qwen3-tts.mjs`: 33/33 packaged and installed (adds: 4-sentence
+  paragraph → 4 per-sentence segments with `chunks=1`, `sentenceAligned=true`); Kokoro + text
+  import E2E stays 62/62 (Kokoro worker untouched, `worker.cjs` hash unchanged).
 
 ## Update highlights (2026-12-22e)
 
@@ -165,7 +185,9 @@ never bundled in this repository.
   import checks since 2026-12-22e).
 - `enjoy/src/main/qwen3/` + `enjoy/src/shared/qwen3.ts` +
   `qwen3-worker/qwen3_worker.py` — optional Qwen3-TTS 0.6B manager, shared voice constants
-  and one-shot Python sidecar (runtime/model under `%APPDATA%\Enjoy\qwen3-tts`, not tracked).
+  and one-shot Python sidecar (runtime/model under `%APPDATA%\Enjoy\qwen3-tts`, not tracked);
+  the manager refines chunk timestamps into per-sentence timeline segments via echogarden
+  alignment (with chunk-level fallback).
 - `enjoy/tests/qwen3/` — Qwen3-TTS packaged/installed E2E script.
 - `engclaw-worker/` — Engclaw worker source, vendored packages, licenses and manifest.
 - `kokoro-worker/` — Kokoro runtime source/bundled `worker.cjs` (models and `worker.cjs`
@@ -175,9 +197,11 @@ never bundled in this repository.
 
 ## Current release baseline
 
-- Version: `0.7.9-engclaw-vocab.20261222e` (previous frozen baselines: `0.7.9-engclaw-vocab.20261222d`, `0.7.9-engclaw-vocab.20261222c`, `0.7.9-engclaw-vocab.20261222b`, `0.7.9-engclaw-vocab.20261222`, `0.7.9-engclaw-vocab.20261220`)
+- Version: `0.7.9-engclaw-vocab.20261222f` (previous frozen baselines: `0.7.9-engclaw-vocab.20261222e`, `0.7.9-engclaw-vocab.20261222d`, `0.7.9-engclaw-vocab.20261222c`, `0.7.9-engclaw-vocab.20261222b`, `0.7.9-engclaw-vocab.20261222`, `0.7.9-engclaw-vocab.20261220`)
 - Source baseline: upstream `v0.7.9` plus this fork's changes.
-- Latest update (2026-12-22e):
+- Latest update (2026-12-22f):
+  - Qwen3-TTS keeps multi-sentence context chunking for natural prosody; sentence-level transcription timeline is produced by local echogarden DTW alignment (with chunk fallback).
+- Update (2026-12-22e):
   - Audio TTS dialog text box accepts pasted text plus dragged plain-text files or "Choose file…" picker (highlight overlay, 2 MB limit, UTF-8/GBK/Big5/UTF-16, multi-file join).
   - Unsupported/empty/oversize files keep existing text with a toast; over-limit text is not truncated silently; imported text auto-detects language/voice as typing; whole-window drop guard prevents navigation.
 - Update (2026-12-22d):
@@ -195,6 +219,7 @@ never bundled in this repository.
   - Bundled offline Kokoro-82M v1.1-zh local TTS (audio page generation + global TTS engine).
   - Audio page "Text to Speech" dialog saves generated audio with sentence/word timeline.
 - Accepted results:
+  - 2026-12-22f: Qwen3-TTS E2E 33/33 packaged / 33/33 installed (old multi-sentence chunking + aligned per-sentence segments); Kokoro + text import E2E 62/62 packaged / 62/62 installed; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
   - 2026-12-22e: Kokoro TTS + text-file import E2E 62/62 packaged / 62/62 installed; Qwen3 E2E 31/31; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
   - 2026-12-22d: Qwen3-TTS E2E 31/31 packaged / 31/31 installed; Kokoro regression 50/50; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
   - 2026-12-22c: Kokoro TTS + document E2E 50/50 packaged / 50/50 installed; typecheck unchanged (13 pre-existing errors, no new); all older baselines 7/7 OK.
