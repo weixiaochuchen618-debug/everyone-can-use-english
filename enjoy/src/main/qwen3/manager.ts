@@ -6,6 +6,7 @@ import fs from "fs-extra";
 import crypto from "node:crypto";
 import settings from "@main/settings";
 import log from "@main/logger";
+import echogarden from "@main/echogarden";
 import {
   QWEN3_ENGINE,
   QWEN3_MAX_TEXT_LENGTH,
@@ -65,6 +66,8 @@ export type Qwen3SynthesisResult = {
   characters: number;
   engine: string;
   segments: Qwen3Segment[];
+  /** true when segments were refined to per-sentence timestamps via alignment */
+  sentenceAligned?: boolean;
   device?: string;
   dtype?: string;
   loadMs?: number;
@@ -261,6 +264,108 @@ class Qwen3Manager {
       MAX_TIMEOUT_MS,
       Math.max(MIN_TIMEOUT_MS, textLength * 2500)
     );
+  }
+
+  /**
+   * Refine the chunk-level timestamps returned by the worker into
+   * sentence-level segments by aligning the rendered WAV with the sentence
+   * list using echogarden (DTW, local eSpeak reference; no model downloads).
+   * Returns null when alignment fails or the sentence count does not match,
+   * so callers can fall back to the original chunk-level segments.
+   */
+  private async alignSentenceSegments(
+    audioPath: string,
+    sentences: string[],
+    languageCode: string,
+    durationMs: number
+  ): Promise<Qwen3Segment[] | null> {
+    const cleaned = sentences.map((s) => String(s || "").trim()).filter(Boolean);
+    if (!cleaned.length) return null;
+    // Insert explicit spaces between sentences so words like "time.To" are
+    // tokenized as separate sentence-final words during alignment.
+    const transcript = cleaned.join(" ");
+    const lang = String(languageCode || "zh-CN")
+      .split("-")[0]
+      .toLowerCase();
+    const timeoutMs = Math.min(
+      120000,
+      Math.max(30000, Number(durationMs || 0) * 2)
+    );
+    let timer: NodeJS.Timeout | null = null;
+    try {
+      logger.debug("qwen3 sentence alignment started", {
+        sentences: cleaned.length,
+        language: lang,
+        durationMs,
+      });
+      const alignment: any = await Promise.race([
+        echogarden.align(audioPath, transcript, {
+          engine: "dtw",
+          language: lang,
+        } as any),
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error("alignment timeout")),
+            timeoutMs
+          );
+        }),
+      ]);
+      const entries: any[] = [];
+      for (const entry of alignment?.timeline || []) {
+        if (entry?.type === "sentence") {
+          entries.push(entry);
+        } else if (Array.isArray(entry?.timeline)) {
+          for (const child of entry.timeline) {
+            if (
+              child?.type === "sentence" ||
+              (!child?.type && typeof child?.text === "string")
+            ) {
+              entries.push(child);
+            }
+          }
+        }
+      }
+      if (entries.length !== cleaned.length) {
+        logger.warn("qwen3 sentence alignment count mismatch", {
+          expected: cleaned.length,
+          got: entries.length,
+        });
+        return null;
+      }
+      const segments: Qwen3Segment[] = [];
+      for (let index = 0; index < entries.length; index++) {
+        const start = Number(entries[index]?.startTime);
+        const end = Number(entries[index]?.endTime);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+          logger.warn("qwen3 sentence alignment invalid entry", { index });
+          return null;
+        }
+        segments.push({
+          text: cleaned[index],
+          startTime: Math.round(start * 1000) / 1000,
+          endTime: Math.round(end * 1000) / 1000,
+        });
+      }
+      for (let index = 1; index < segments.length; index++) {
+        if (segments[index].startTime < segments[index - 1].endTime) {
+          logger.warn("qwen3 sentence alignment overlapping entries", { index });
+          return null;
+        }
+      }
+      logger.debug("qwen3 sentence alignment finished", {
+        segments: segments.length,
+        first: segments[0]?.startTime,
+        last: segments[segments.length - 1]?.endTime,
+      });
+      return segments;
+    } catch (err: any) {
+      logger.warn("qwen3 sentence alignment failed, falling back to chunks", {
+        error: err?.message || String(err),
+      });
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   async synthesize(
@@ -498,9 +603,19 @@ class Qwen3Manager {
         }
 
         const msg = job.resultMsg;
+        const synthesizedPath = String(msg.outputPath || outputPath);
+        const chunkSegments: Qwen3Segment[] = Array.isArray(msg.segments)
+          ? msg.segments
+          : [];
+        const sentences: string[] = Array.isArray(msg.sentences)
+          ? msg.sentences
+              .map((item: any) => String(item || "").trim())
+              .filter(Boolean)
+          : [];
+        const durationMs = Number(msg.durationMs) || 0;
         const base: Qwen3SynthesisResult = {
           samplingRate: Number(msg.samplingRate) || QWEN3_SAMPLING_RATE,
-          durationMs: Number(msg.durationMs) || 0,
+          durationMs,
           sizeBytes: Number(msg.sizeBytes) || 0,
           chunks: Number(msg.chunks) || 0,
           voice: String(msg.voice || job.voice),
@@ -508,7 +623,7 @@ class Qwen3Manager {
           language: String(msg.language || languageName),
           characters: Number(msg.characters) || text.length,
           engine: QWEN3_ENGINE,
-          segments: Array.isArray(msg.segments) ? msg.segments : [],
+          segments: chunkSegments,
           device: msg.device,
           dtype: msg.dtype,
           loadMs: Number(msg.loadMs) || 0,
@@ -516,16 +631,34 @@ class Qwen3Manager {
         };
         const finish = async () => {
           try {
+            // The audio is synthesized in multi-sentence chunks (natural
+            // prosody); refine chunk-level timestamps into sentence-level ones
+            // via audio alignment. Fall back to chunk segments on any failure.
+            const shouldAlign =
+              sentences.length > 1 || sentences.length !== chunkSegments.length;
+            const aligned = shouldAlign
+              ? await this.alignSentenceSegments(
+                  synthesizedPath,
+                  sentences,
+                  language,
+                  durationMs
+                )
+              : null;
+            const result: Qwen3SynthesisResult = {
+              ...base,
+              segments: aligned || chunkSegments,
+              sentenceAligned: Boolean(aligned),
+            };
             if (wantFile) {
               job.resolve({
-                ...base,
-                filePath: String(msg.outputPath || outputPath),
+                ...result,
+                filePath: synthesizedPath,
               });
             } else {
-              const buf = await fs.readFile(msg.outputPath || outputPath);
-              await fs.remove(msg.outputPath || outputPath).catch(() => {});
+              const buf = await fs.readFile(synthesizedPath);
+              await fs.remove(synthesizedPath).catch(() => {});
               job.resolve({
-                ...base,
+                ...result,
                 audio: new Uint8Array(
                   buf.buffer,
                   buf.byteOffset,
@@ -534,9 +667,7 @@ class Qwen3Manager {
               });
             }
           } catch (err: any) {
-            await fs
-              .remove(msg.outputPath || outputPath)
-              .catch(() => {});
+            await fs.remove(synthesizedPath).catch(() => {});
             job.reject(
               qwen3Error(
                 "RESULT_READ_FAILED",

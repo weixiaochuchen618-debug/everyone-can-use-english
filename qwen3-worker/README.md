@@ -25,10 +25,13 @@ venv/Scripts/python.exe qwen3_worker.py \
 ```
 
 stdout emits JSON lines (`status`/`progress`/`result`/`error`), stderr carries diagnostics.
-The text is split at sentence punctuation (Chinese chunks <= 60 chars, Latin <= 200 chars),
-each chunk is synthesized with `generate_custom_voice`, and chunks are concatenated with
-150 ms silence into a 24 kHz mono PCM16 WAV. Per-chunk timestamps are returned for the
-sentence/word timeline written into the audio's transcription.
+The text is split into sentences, then consecutive sentences are packed into context-sized
+chunks (Chinese <= 60 chars, Latin <= 200 chars) so the model keeps multi-sentence context
+for natural prosody. Each chunk is synthesized with `generate_custom_voice`, and chunks are
+concatenated with 150 ms silence into a 24 kHz mono PCM16 WAV. Chunk timestamps are returned
+in `segments`, and the sentence-split source text is returned in `sentences`; the Electron
+main process then aligns the rendered WAV with `sentences` via echogarden (DTW) to produce
+the per-sentence transcription timeline (falling back to chunk segments if alignment fails).
 
 ## Notes
 

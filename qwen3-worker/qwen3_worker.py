@@ -7,12 +7,14 @@ Protocol: JSON lines on stdout (ASCII-escaped), logs on stderr.
   {"type":"result","outputPath":..., "samplingRate":24000, "durationMs":...,
    "sizeBytes":..., "chunks":3, "voice":"Vivian", "language":"Chinese",
    "characters":..., "segments":[{"text":...,"startTime":...,"endTime":...}],
-   "device":"cuda:0","dtype":"bfloat16"}
+   "sentences":["sentence 1","sentence 2"],"device":"cuda:0","dtype":"bfloat16"}
   {"type":"error","code":"...","message":"..."}
 
-The process loads the model, synthesizes the text (split into sentence chunks),
-writes a 24 kHz mono WAV and exits. It is spawned per request by the Electron
-main process so no GPU memory is held while the app is idle.
+The process loads the model, synthesizes the text (multiple sentences packed
+into context-sized chunks for natural prosody), writes a 24 kHz mono WAV and
+exits. `sentences` is the sentence-split source text; the app aligns the
+rendered audio to it for sentence-level timeline entries. It is spawned per
+request by the Electron main process so no GPU memory is held when idle.
 """
 import argparse
 import json
@@ -72,12 +74,124 @@ def split_long_piece(piece, limit):
     return out
 
 
+CJK_TERMINATORS = "。！？；…"
+LATIN_TERMINATORS = ".!?"
+# Closing quotes/brackets that stay attached to the sentence they end.
+SENTENCE_TRAILERS = "”’\"'）)]】》」』〉〕］｝"
+ABBREVIATIONS = {
+    "mr",
+    "mrs",
+    "ms",
+    "dr",
+    "prof",
+    "sr",
+    "jr",
+    "st",
+    "vs",
+    "etc",
+    "fig",
+    "inc",
+    "ltd",
+    "co",
+    "dept",
+    "approx",
+    "vol",
+    "pp",
+    "al",
+    "e.g",
+    "i.e",
+    "a.m",
+    "p.m",
+    "u.s",
+    "u.k",
+}
+
+
+def _ends_with_abbreviation(prefix):
+    match = re.search(r"([A-Za-z]+(?:\.[A-Za-z]+)*)$", prefix.rstrip())
+    if not match:
+        return False
+    token = match.group(1)
+    if token.lower() in ABBREVIATIONS:
+        return True
+    if "." in token:
+        parts = token.split(".")
+        if all(len(part) <= 2 for part in parts):
+            return True
+    # Single-letter initials such as "J. K. Rowling"
+    return len(token) == 1
+
+
+def split_sentences(text):
+    """Split text into sentences, tolerating missing spaces after punctuation.
+
+    Sources copied from web/e-books often contain "time.To me" or
+    "hobby.It's" without a space; a plain period+space split would keep the
+    whole paragraph as one sentence. Break after .!? when followed by
+    whitespace/end or directly by an uppercase/CJK character, while keeping
+    decimals ("3.14"), dotted acronyms ("U.S.") and common abbreviations
+    ("Mr.", "e.g.", "etc.") inside the sentence.
+    """
+    sentences = []
+    buf = []
+    index = 0
+    length = len(text)
+    while index < length:
+        ch = text[index]
+        if ch == "\n":
+            sentence = "".join(buf).strip()
+            if sentence:
+                sentences.append(sentence)
+            buf = []
+            index += 1
+            continue
+        buf.append(ch)
+        if ch not in CJK_TERMINATORS and ch not in LATIN_TERMINATORS:
+            index += 1
+            continue
+        prefix = "".join(buf[:-1])
+        next_index = index + 1
+        while (
+            next_index < length
+            and text[next_index] in CJK_TERMINATORS + LATIN_TERMINATORS
+        ):
+            buf.append(text[next_index])
+            next_index += 1
+        while next_index < length and text[next_index] in SENTENCE_TRAILERS:
+            buf.append(text[next_index])
+            next_index += 1
+        boundary = True
+        if ch in LATIN_TERMINATORS:
+            following = text[next_index] if next_index < length else ""
+            if following and not following.isspace():
+                # No whitespace after .!? (e.g. "time.To"): only break when the
+                # next character clearly starts a new sentence.
+                boundary = is_cjk(following) or following.isupper()
+            if boundary and ch == "." and _ends_with_abbreviation(prefix):
+                boundary = False
+        if boundary:
+            sentence = "".join(buf).strip()
+            if sentence:
+                sentences.append(sentence)
+            buf = []
+        index = next_index
+    tail = "".join(buf).strip()
+    if tail:
+        sentences.append(tail)
+    return sentences
+
+
 def split_text(text):
-    """Split text into sentence-like chunks sized for one Qwen3-TTS pass."""
+    """Split text into synthesis chunks sized for one Qwen3-TTS pass.
+
+    Sentences are packed together up to the per-pass character budget so the
+    model keeps multi-sentence context and natural prosody. Sentence-level
+    timeline entries are produced afterwards by aligning the synthesized audio
+    with `sentence_list()` (in the Electron main process).
+    """
     text = re.sub(r"\s+", " ", str(text or "")).strip()
     if not text:
         return []
-    # Keep newlines as hard boundaries before collapsing whitespace
     raw = re.split(r"(?<=[。！？!?；;…\.])|\n+", text)
     pieces = []
     for part in raw:
@@ -106,6 +220,16 @@ def split_text(text):
     if current:
         chunks.append(current)
     return chunks
+
+
+def sentence_list(text):
+    """Sentence list of the source text, used by the app for sentence alignment."""
+    sentences = []
+    for sentence in split_sentences(str(text or "")):
+        cleaned = re.sub(r"\s+", " ", sentence).strip()
+        if cleaned:
+            sentences.append(cleaned)
+    return sentences
 
 
 def synthesize(args):
@@ -146,6 +270,7 @@ def synthesize(args):
 
     language = LANGUAGE_NAMES.get(args.language, args.language or "Chinese")
     chunks = split_text(text)
+    sentences = sentence_list(text)
     if not chunks:
         raise ValueError("no speakable text")
     total_chunks = len(chunks)
@@ -218,6 +343,7 @@ def synthesize(args):
             "language": language,
             "characters": len(text),
             "segments": segments,
+            "sentences": sentences,
             "device": device_label,
             "dtype": str(dtype).replace("torch.", ""),
             "loadMs": load_ms,

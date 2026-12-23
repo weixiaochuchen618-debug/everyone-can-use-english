@@ -198,6 +198,41 @@ try {
     JSON.stringify(statusAfterIpc)
   );
 
+  // Sentence-level segments: missing spaces after punctuation must not merge
+  // several sentences into one long chunk (audio training needs per-sentence).
+  const sentenceSplit = await page.evaluate(async () => {
+    const res = await window.__ENJOY_APP__.qwen3.synthesize({
+      text: "First sentence. It is the second one!Third sentence? Yes, done.",
+      voice: "Ryan",
+      language: "en-US",
+    });
+    return {
+      chunks: res.chunks,
+      engine: res.engine,
+      durationMs: res.durationMs,
+      sentenceAligned: Boolean(res.sentenceAligned),
+      segments: (res.segments || []).map((segment) => segment.text),
+    };
+  });
+  console.log("qwen3 sentence split", JSON.stringify(sentenceSplit));
+  check(
+    "ipc: qwen3 segments are per sentence even without spaces after punctuation",
+    sentenceSplit.segments.length === 4 &&
+      sentenceSplit.segments[0] === "First sentence." &&
+      sentenceSplit.segments[1] === "It is the second one!" &&
+      sentenceSplit.segments[2] === "Third sentence?" &&
+      sentenceSplit.segments[3] === "Yes, done.",
+    JSON.stringify(sentenceSplit.segments)
+  );
+  check(
+    "ipc: qwen3 keeps old multi-sentence chunking (single chunk) and aligns sentences",
+    sentenceSplit.chunks === 1 && sentenceSplit.sentenceAligned === true,
+    JSON.stringify({
+      chunks: sentenceSplit.chunks,
+      sentenceAligned: sentenceSplit.sentenceAligned,
+    })
+  );
+
   // Invalid voice/language falls back safely
   const fallback = await page.evaluate(async () => {
     const res = await window.__ENJOY_APP__.qwen3.synthesize({

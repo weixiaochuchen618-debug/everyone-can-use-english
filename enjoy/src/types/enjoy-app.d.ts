@@ -370,6 +370,7 @@ type EnjoyAppType = {
       characters: number;
       engine: string;
       segments: { text: string; startTime: number; endTime: number }[];
+      sentenceAligned?: boolean;
       device?: string;
       dtype?: string;
       loadMs?: number;
@@ -392,6 +393,7 @@ type EnjoyAppType = {
       characters: number;
       engine: string;
       segments: { text: string; startTime: number; endTime: number }[];
+      sentenceAligned?: boolean;
       device?: string;
       dtype?: string;
       loadMs?: number;
